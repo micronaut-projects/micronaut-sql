@@ -23,6 +23,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micronaut.core.annotation.Internal;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * The metrics tracker factory, and the tracker, of a Hikari pool in development mode, which retains the pool across
  * a restart. Hikari accepts a meter registry, or a tracker factory, once per pool, so the pool is given this tracker,
@@ -39,7 +41,7 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
 
     private static final IMetricsTracker NONE = new IMetricsTracker() { };
 
-    private volatile IMetricsTracker tracker = NONE;
+    private final AtomicReference<IMetricsTracker> tracker = new AtomicReference<>(NONE);
     private @Nullable MeterRegistry registry;
     private @Nullable String poolName;
     private @Nullable PoolStats poolStats;
@@ -92,32 +94,31 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
     }
 
     private void replaceTracker() {
-        IMetricsTracker previous = tracker;
-        tracker = NONE;
+        IMetricsTracker previous = tracker.getAndSet(NONE);
         previous.close();
         if (registry != null && poolStats != null) {
-            tracker = new MicrometerMetricsTrackerFactory(registry).create(poolName, poolStats);
+            tracker.set(new MicrometerMetricsTrackerFactory(registry).create(poolName, poolStats));
         }
     }
 
     @Override
     public void recordConnectionCreatedMillis(long connectionCreatedMillis) {
-        tracker.recordConnectionCreatedMillis(connectionCreatedMillis);
+        tracker.get().recordConnectionCreatedMillis(connectionCreatedMillis);
     }
 
     @Override
     public void recordConnectionAcquiredNanos(long elapsedAcquiredNanos) {
-        tracker.recordConnectionAcquiredNanos(elapsedAcquiredNanos);
+        tracker.get().recordConnectionAcquiredNanos(elapsedAcquiredNanos);
     }
 
     @Override
     public void recordConnectionUsageMillis(long elapsedBorrowedMillis) {
-        tracker.recordConnectionUsageMillis(elapsedBorrowedMillis);
+        tracker.get().recordConnectionUsageMillis(elapsedBorrowedMillis);
     }
 
     @Override
     public void recordConnectionTimeout() {
-        tracker.recordConnectionTimeout();
+        tracker.get().recordConnectionTimeout();
     }
 
     /**
