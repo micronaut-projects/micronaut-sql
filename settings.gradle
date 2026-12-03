@@ -6,7 +6,7 @@ pluginManagement {
 }
 
 plugins {
-    id 'io.micronaut.build.shared.settings' version '8.1.5'
+    id 'io.micronaut.build.shared.settings' version '8.2.3'
 }
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
@@ -70,8 +70,10 @@ include 'jooq'
 
 include 'vertx-mysql-client'
 include 'vertx-pg-client'
+include 'vertx-oracle-client'
 include 'jdbi'
 include 'mybatis'
+include 'mybatis-processor'
 
 include 'tests:common'
 include 'tests:common-reactive'
@@ -96,6 +98,7 @@ include 'tests:hibernate:hibernate-reactive-postgres'
 include 'tests:jooq-tests:jooq-jdbc-postgres'
 include 'tests:jooq-tests:jooq-r2dbc-postgres'
 include 'tests:vertx-pg-client-native'
+include 'tests:vertx-oracle-client-native'
 
 include 'tests:jdbc-ucp-tests:jdbc-ucp-oracle'
 include 'tests:jdbc-ucp-tests:jdbc-ucp-sqlite'
