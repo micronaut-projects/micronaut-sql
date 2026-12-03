@@ -25,6 +25,11 @@ testing {
                 implementation(projects.micronautJdbcDbcp)
             }
         }
+        register<JvmTestSuite>("tomcatTest") {
+            dependencies {
+                implementation(projects.micronautJdbcTomcat)
+            }
+        }
         // Hibernate builds its session factory on the retained Hikari pool
         register<JvmTestSuite>("hibernateTest") {
             dependencies {
@@ -60,5 +65,6 @@ testing {
 }
 
 tasks.named("check") {
-    dependsOn(testing.suites.named("ucpTest"), testing.suites.named("dbcpTest"), testing.suites.named("hibernateTest"))
+    dependsOn(testing.suites.named("ucpTest"), testing.suites.named("dbcpTest"), testing.suites.named("tomcatTest"),
+        testing.suites.named("hibernateTest"))
 }

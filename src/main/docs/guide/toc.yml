@@ -41,10 +41,14 @@ mybatis:
   title: Configuring MyBatis
   mybatis-session-access: Injecting MyBatis runtime beans
   mybatis-customizers: Configuring MyBatis customizers
+  mybatis-graalvm: GraalVM native image
 vertxmysqlclient:
   title: Configuring Reactive MySQL Client
   vertxmysqlclient-healthchecks: MySQL Health Checks
 vertxpgclient:
   title: Configuring Reactive PostgreSQL Client
   vertxpgclient-healthchecks: PostgreSQL Health Checks
+vertxoracleclient:
+  title: Configuring Reactive Oracle Client
+  vertxoracleclient-healthchecks: Oracle Health Checks
 repository: Repository
