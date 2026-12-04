@@ -25,8 +25,10 @@ import io.micronaut.core.order.Ordered;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.jdbc.DataSourceResolver;
 import jakarta.inject.Singleton;
+import oracle.ucp.UniversalConnectionPool;
 import oracle.ucp.UniversalConnectionPoolAdapter;
 import oracle.ucp.UniversalConnectionPoolException;
+import oracle.ucp.UniversalConnectionPoolLifeCycleState;
 import oracle.ucp.admin.UniversalConnectionPoolManager;
 import oracle.ucp.jdbc.PoolDataSource;
 import oracle.ucp.jdbc.PoolDataSourceImpl;
@@ -89,17 +91,20 @@ public class ConnectionPoolManagerListener implements BeanCreatedEventListener<D
             return;
         }
         try {
-            if (isManaged(poolDataSource, poolName)) {
+            UniversalConnectionPoolLifeCycleState managed = managedState(poolDataSource, poolName);
+            if (managed == UniversalConnectionPoolLifeCycleState.LIFE_CYCLE_RUNNING) {
                 // a pool retained by development mode across a restart, which an earlier context started
                 if (LOG.isDebugEnabled()) {
-                    LOG.debug("Connection pool named: {} is already managed", poolName);
+                    LOG.debug("Connection pool named: {} is already managed and running", poolName);
                 }
                 return;
             }
-            if (LOG.isDebugEnabled()) {
-                LOG.debug("Creating connection pool named: {}", poolName);
+            if (managed == null) {
+                if (LOG.isDebugEnabled()) {
+                    LOG.debug("Creating connection pool named: {}", poolName);
+                }
+                connectionPoolManager.createConnectionPool((UniversalConnectionPoolAdapter) poolDataSource);
             }
-            connectionPoolManager.createConnectionPool((UniversalConnectionPoolAdapter) poolDataSource);
 
             if (LOG.isDebugEnabled()) {
                 LOG.debug("Starting connection pool named: {}", poolName);
@@ -115,13 +120,20 @@ public class ConnectionPoolManagerListener implements BeanCreatedEventListener<D
     }
 
     /**
-     * Whether the data source has its pool, and the manager manages a pool of its name: the data source was created
-     * and started by this listener in an earlier context, and is retained by development mode across a restart.
-     * Creating it again would fail, or destroy the running pool when {@code oracle.ucp.destroyOnReload} is set.
+     * The state of the pool of the data source, if the data source has its pool and the manager manages a pool of its
+     * name: the data source was created and started by this listener in an earlier context, and is retained by
+     * development mode across a restart. Creating it again would fail, or destroy the pool when
+     * {@code oracle.ucp.destroyOnReload} is set, but a pool that stopped is started again.
+     *
+     * @return The state of the managed pool, or null if the manager does not manage the pool of the data source
      */
-    private boolean isManaged(PoolDataSource poolDataSource, String poolName) throws UniversalConnectionPoolException {
-        return poolDataSource.getStatistics() != null
-            && Arrays.asList(connectionPoolManager.getConnectionPoolNames()).contains(poolName);
+    private @Nullable UniversalConnectionPoolLifeCycleState managedState(PoolDataSource poolDataSource, String poolName) throws UniversalConnectionPoolException {
+        if (poolDataSource.getStatistics() == null
+            || !Arrays.asList(connectionPoolManager.getConnectionPoolNames()).contains(poolName)) {
+            return null;
+        }
+        UniversalConnectionPool pool = connectionPoolManager.getConnectionPool(poolName);
+        return pool == null ? null : pool.getLifeCycleState();
     }
 
     private static void startPool(PoolDataSourceImpl poolDataSource, String poolName) {

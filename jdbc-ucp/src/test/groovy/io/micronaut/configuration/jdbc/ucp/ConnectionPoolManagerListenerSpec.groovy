@@ -23,6 +23,10 @@ import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
 import spock.lang.Specification
 
 import javax.sql.DataSource
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import java.sql.SQLException
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -217,6 +221,38 @@ class ConnectionPoolManagerListenerSpec extends Specification {
 
         then:
         1 * poolManager.startConnectionPool("OTHER_IMPLEMENTATION")
+    }
+
+    void "test ucp-manager starts again a pool it manages that stopped, for other PoolDataSource implementations"() {
+        given: "a PoolDataSource that does not extend PoolDataSourceImpl, whose pool the manager created, started and stopped"
+        var poolManager = UniversalConnectionPoolManagerImpl.getUniversalConnectionPoolManager()
+        PoolDataSource delegate = poolDataSource("OTHER_IMPLEMENTATION_STOPPED", "jdbc:h2:mem:otherImplementationStopped;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+        PoolDataSource dataSource = (PoolDataSource) Proxy.newProxyInstance(getClass().classLoader, [PoolDataSource, UniversalConnectionPoolAdapter] as Class[],
+                { proxy, Method method, Object[] args ->
+                    try {
+                        return method.invoke(delegate, args)
+                    } catch (InvocationTargetException e) {
+                        throw e.cause
+                    }
+                } as InvocationHandler)
+        var listener = new ConnectionPoolManagerListener(poolManager, null)
+        listener.onCreated(createdEvent(dataSource))
+        poolManager.stopConnectionPool("OTHER_IMPLEMENTATION_STOPPED")
+
+        expect:
+        !(dataSource instanceof PoolDataSourceImpl)
+        dataSource.statistics != null
+        poolManager.getConnectionPool("OTHER_IMPLEMENTATION_STOPPED").lifeCycleState == UniversalConnectionPoolLifeCycleState.LIFE_CYCLE_STOPPED
+
+        when: "the listener runs on the data source again, as it does on a pool retained across a restart"
+        listener.onCreated(createdEvent(dataSource))
+
+        then:
+        poolManager.getConnectionPool("OTHER_IMPLEMENTATION_STOPPED").lifeCycleState == UniversalConnectionPoolLifeCycleState.LIFE_CYCLE_RUNNING
+        dataSource.connection.withCloseable { it.valid }
+
+        cleanup:
+        destroyPoolIfRegistered("OTHER_IMPLEMENTATION_STOPPED")
     }
 
     void "test ucp-manager waits while a first connection on another thread starts the pool"() {
