@@ -371,6 +371,44 @@ class BaseDatasourceFactorySpec extends Specification {
         context.close()
     }
 
+    void "a factory that applied a change another factory failed to apply receives the change back"() {
+        given:
+        def accepting = new RecordingFactory(applicationContext)
+        def failing = new RecordingFactory(applicationContext, "default")
+        def refresher = new DataSourceCredentialsRefresher(applicationContext, () -> [accepting, failing] as Collection<BaseDatasourceFactory>)
+
+        when: "one factory applies the rotation and the other fails to"
+        System.setProperty(PASSWORD, "new-pwd")
+        applicationContext.environment.refresh()
+        refresher.onApplicationEvent(new RefreshEvent())
+
+        then:
+        noExceptionThrown()
+        accepting.changes == [new Change("default", null, "new-pwd")]
+        failing.changes.isEmpty()
+
+        when: "the rotation is rolled back"
+        failing.failingDataSource = null
+        accepting.changes.clear()
+        System.setProperty(PASSWORD, "pwd")
+        applicationContext.environment.refresh()
+        refresher.onApplicationEvent(new RefreshEvent())
+
+        then: "the factory that applied the rotation applies the rollback, and the other one has nothing to change"
+        accepting.changes == [new Change("default", null, "pwd")]
+        failing.changes.isEmpty()
+
+        when: "the rotation is made again"
+        accepting.changes.clear()
+        System.setProperty(PASSWORD, "new-pwd")
+        applicationContext.environment.refresh()
+        refresher.onApplicationEvent(new RefreshEvent())
+
+        then: "both apply it"
+        accepting.changes == [new Change("default", null, "new-pwd")]
+        failing.changes == [new Change("default", null, "new-pwd")]
+    }
+
     private static ApplicationContext multipleDataSourcesContext() {
         System.setProperty("base-ds-factory-spec-first-username", "sa")
         System.setProperty("base-ds-factory-spec-first-password", "pwd")
