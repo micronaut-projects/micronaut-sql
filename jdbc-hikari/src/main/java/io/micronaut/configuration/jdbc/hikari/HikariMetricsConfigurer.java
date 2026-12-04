@@ -79,11 +79,11 @@ final class HikariMetricsConfigurer implements BeanCreatedEventListener<DataSour
         if (enabled && dataSourceResolver.resolve(dataSource) instanceof HikariUrlDataSource hikariDataSource) {
             if (hikariDataSource.getMetricsTrackerFactory() instanceof RebindableMetricsTrackerFactory trackerFactory) {
                 // a pool retained across a development restart: it reports to this context's registry from now on
-                trackerFactory.bind(meterRegistry);
+                trackerFactory.bind(this, meterRegistry);
                 bound.add(trackerFactory);
             } else if (hikariDataSource.getMetricRegistry() == null && hikariDataSource.getMetricsTrackerFactory() == null) {
                 if (developmentMode) {
-                    RebindableMetricsTrackerFactory trackerFactory = new RebindableMetricsTrackerFactory(meterRegistry);
+                    RebindableMetricsTrackerFactory trackerFactory = new RebindableMetricsTrackerFactory(this, meterRegistry);
                     hikariDataSource.setMetricsTrackerFactory(trackerFactory);
                     bound.add(trackerFactory);
                 } else {
@@ -101,7 +101,7 @@ final class HikariMetricsConfigurer implements BeanCreatedEventListener<DataSour
     @PreDestroy
     void unbind() {
         for (RebindableMetricsTrackerFactory trackerFactory : bound) {
-            trackerFactory.unbind(meterRegistry);
+            trackerFactory.unbind(this);
         }
         bound.clear();
     }

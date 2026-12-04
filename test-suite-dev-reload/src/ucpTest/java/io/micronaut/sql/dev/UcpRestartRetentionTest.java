@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.sql.DataSource;
+import javax.sql.XAConnection;
+import javax.sql.XADataSource;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -239,6 +241,16 @@ class UcpRestartRetentionTest {
 
             ReloadTck.assertRetained(harness, pool);
             assertSame(pool, pool(harness.context()));
+
+            // the XADataSource bean of the next generation lends the XA connections of the retained pool
+            XADataSource xaDataSource = harness.context().getBean(XADataSource.class);
+            int borrowed = pool.getBorrowedConnectionsCount();
+            XAConnection xaConnection = xaDataSource.getXAConnection();
+            try {
+                assertEquals(borrowed + 1, pool.getBorrowedConnectionsCount());
+            } finally {
+                xaConnection.close();
+            }
         }
     }
 

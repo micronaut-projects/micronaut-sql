@@ -197,6 +197,41 @@ class HikariMetricsConfigurerSpec extends Specification {
         applicationContext.close()
     }
 
+    void "in development mode a next context that shares the registry and is served the pool first keeps its meters when the previous context stops"() {
+        given:
+        ApplicationContext applicationContext = ApplicationContext.run([
+                'datasources.default'  : [:],
+                'micronaut.dev.enabled': true,
+        ])
+        MeterRegistry shared = applicationContext.getBean(MeterRegistry)
+        DataSource dataSource = applicationContext.getBean(DataSource)
+        HikariUrlDataSource pool = hikari(applicationContext, 'default')
+        BeanCreatedEvent<DataSource> event = Stub(BeanCreatedEvent) {
+            getBean() >> dataSource
+        }
+        def next = new HikariMetricsConfigurer(shared, null, true, applicationContext.environment)
+
+        when: "the next context binds the same registry before the previous context unbinds it"
+        next.onCreated(event)
+        applicationContext.getBean(HikariMetricsConfigurer).unbind()
+        dataSource.connection.close()
+
+        then: "the pool still reports to the registry, for the next context"
+        shared.find("hikaricp.connections").gauges().size() == 1
+        shared.find("hikaricp.connections.usage").timer().count() >= 1
+        ((RebindableMetricsTrackerFactory) pool.metricsTrackerFactory).registry().is(shared)
+
+        when: "the next context stops"
+        next.unbind()
+
+        then:
+        shared.find("hikaricp.connections").gauges().isEmpty()
+        ((RebindableMetricsTrackerFactory) pool.metricsTrackerFactory).registry() == null
+
+        cleanup:
+        applicationContext.close()
+    }
+
     private static HikariUrlDataSource hikari(ApplicationContext applicationContext, String name) {
         DataSourceResolver resolver = applicationContext.findBean(DataSourceResolver).orElse(DataSourceResolver.DEFAULT)
         return (HikariUrlDataSource) resolver.resolve(applicationContext.getBean(DataSource, io.micronaut.inject.qualifiers.Qualifiers.byName(name)))

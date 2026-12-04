@@ -67,6 +67,7 @@ import java.util.Properties;
 public class DatasourceFactory extends BaseDatasourceFactory implements AutoCloseable, BeanDestroyedEventListener<DataSource> {
     private static final Logger LOG = LoggerFactory.getLogger(DatasourceFactory.class);
     private final boolean connectionPoolManagerEnabled;
+    private final @Nullable UniversalConnectionPoolManager connectionPoolManager;
 
     private final Map<String, PoolDataSource> dataSources = new LinkedHashMap<>(2);
     private final DataSourceResolver dataSourceResolver;
@@ -75,21 +76,37 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
      * Default constructor.
      * <p>
      * The factory copies whether the connection pool manager is enabled from its configuration, rather than holding the
-     * configuration or the manager bean, whose implementations resolve through the application context: development
-     * mode binds the configuration again for each restart, and a change under {@value UniversalConnectionPoolManagerConfiguration#PREFIX}
-     * releases the factory. The manager is the one of the JVM,
-     * {@link UniversalConnectionPoolManagerImpl#getUniversalConnectionPoolManager()}, which the manager bean also is.
+     * configuration, whose implementation resolves through the application context: development mode binds the
+     * configuration again for each restart, and a change under {@value UniversalConnectionPoolManagerConfiguration#PREFIX}
+     * releases the factory. It holds the manager bean, which is the manager of the JVM,
+     * {@link UniversalConnectionPoolManagerImpl#getUniversalConnectionPoolManager()}, unless the application replaces it,
+     * to destroy the pools it created; the pool metadata of each context reads the manager bean of that context.
+     *
+     * @param dataSourceResolver The data source resolver
+     * @param configuration The configuration of the connection pool manager
+     * @param connectionPoolManager The connection pool manager, absent when it is disabled
+     * @since 7.3.0
+     */
+    @Inject
+    public DatasourceFactory(@Nullable DataSourceResolver dataSourceResolver,
+                             UniversalConnectionPoolManagerConfiguration configuration,
+                             @Nullable UniversalConnectionPoolManager connectionPoolManager) {
+        super();
+        this.connectionPoolManagerEnabled = configuration.isEnabled();
+        this.connectionPoolManager = connectionPoolManagerEnabled ? connectionPoolManager : null;
+        this.dataSourceResolver = dataSourceResolver == null ? DataSourceResolver.DEFAULT : dataSourceResolver;
+    }
+
+    /**
+     * Constructor for a factory that destroys its pools through the manager of the JVM.
      *
      * @param dataSourceResolver The data source resolver
      * @param configuration The configuration of the connection pool manager
      * @since 7.3.0
      */
-    @Inject
     public DatasourceFactory(@Nullable DataSourceResolver dataSourceResolver,
                              UniversalConnectionPoolManagerConfiguration configuration) {
-        super();
-        this.connectionPoolManagerEnabled = configuration.isEnabled();
-        this.dataSourceResolver = dataSourceResolver == null ? DataSourceResolver.DEFAULT : dataSourceResolver;
+        this(dataSourceResolver, configuration, configuration.isEnabled() ? jvmConnectionPoolManager() : null);
     }
 
     /**
@@ -100,22 +117,17 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
      * @param dataSourceResolver The data source resolver
      * @param applicationContext The application context
      * @deprecated The factory receives what it needs rather than the application context, so that its pools can
-     * outlive it. Use {@link #DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration)}.
+     * outlive it. Use {@link #DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration, UniversalConnectionPoolManager)}.
      */
     @Deprecated(since = "7.3.0", forRemoval = true)
     public DatasourceFactory(@Nullable DataSourceResolver dataSourceResolver,
                              ApplicationContext applicationContext) {
         super(applicationContext);
-        this.connectionPoolManagerEnabled = applicationContext.getBean(UniversalConnectionPoolManagerConfiguration.class).isEnabled()
-                && applicationContext.containsBean(UniversalConnectionPoolManager.class);
+        this.connectionPoolManager = applicationContext.getBean(UniversalConnectionPoolManagerConfiguration.class).isEnabled()
+                ? applicationContext.findBean(UniversalConnectionPoolManager.class).orElse(null)
+                : null;
+        this.connectionPoolManagerEnabled = connectionPoolManager != null;
         this.dataSourceResolver = dataSourceResolver == null ? DataSourceResolver.DEFAULT : dataSourceResolver;
-    }
-
-    /**
-     * @return The connection pool manager, or null when it is disabled or unavailable
-     */
-    private @Nullable UniversalConnectionPoolManager connectionPoolManager() {
-        return connectionPoolManagerEnabled ? jvmConnectionPoolManager() : null;
     }
 
     /**
@@ -175,14 +187,29 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
      *
      * @param dataSource The actual datasource
      * @return a {@link OracleUcpDataSourcePoolMetadata}
+     * @deprecated Use {@link #ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)} instead.
+     */
+    @Deprecated(since = "7.3.0", forRemoval = true)
+    public @Nullable OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata(DataSource dataSource) {
+        return ucpDataSourcePoolMetadata(dataSource, connectionPoolManager);
+    }
+
+    /**
+     * Method to create a metadata object that allows pool value lookup for each datasource object.
+     *
+     * @param dataSource The actual datasource
+     * @param connectionPoolManager The connection pool manager of the context, absent when it is disabled
+     * @return a {@link OracleUcpDataSourcePoolMetadata}
+     * @since 7.3.0
      */
     @EachBean(DataSource.class)
     @Requires(beans = {DatasourceConfiguration.class})
-    public @Nullable OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata(DataSource dataSource) {
+    public @Nullable OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata(DataSource dataSource,
+                                                                             @Nullable UniversalConnectionPoolManager connectionPoolManager) {
         OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata = null;
 
         if (dataSourceResolver.resolve(dataSource) instanceof PoolDataSource resolved) {
-            ucpDataSourcePoolMetadata = new OracleUcpDataSourcePoolMetadata(resolved, connectionPoolManager());
+            ucpDataSourcePoolMetadata = new OracleUcpDataSourcePoolMetadata(resolved, connectionPoolManagerEnabled ? connectionPoolManager : null);
         }
         return ucpDataSourcePoolMetadata;
     }
@@ -238,13 +265,16 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
 
     private void close(PoolDataSource dataSource) {
         try {
-            // disabling the manager only leaves the pool to start with its first connection: UCP then registers it with
-            // the manager of the JVM all the same, and that manager is the only way to destroy it. A data source that
-            // opened no connection has no pool, and a pool of its name would be another data source's
-            if (!connectionPoolManagerEnabled && dataSource.getStatistics() == null) {
-                return;
+            UniversalConnectionPoolManager connectionPoolManager = this.connectionPoolManager;
+            if (!connectionPoolManagerEnabled) {
+                // disabling the manager only leaves the pool to start with its first connection: UCP then registers it
+                // with the manager of the JVM all the same, and that manager is the only way to destroy it. A data
+                // source that opened no connection has no pool, and a pool of its name would be another data source's
+                if (dataSource.getStatistics() == null) {
+                    return;
+                }
+                connectionPoolManager = jvmConnectionPoolManager();
             }
-            UniversalConnectionPoolManager connectionPoolManager = jvmConnectionPoolManager();
             if (connectionPoolManager != null) {
                 if (LOG.isDebugEnabled()) {
                     LOG.debug("Closing connection pool named: {}", dataSource.getConnectionPoolName());

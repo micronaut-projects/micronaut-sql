@@ -38,6 +38,8 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,8 +55,9 @@ import java.util.regex.Pattern;
  * {@link BaseDatasourceFactory datasource factories}.
  * <p>
  * On a refresh event, the configured credentials of each affected datasource (the datasources named by the changed keys,
- * or all of them for {@code new RefreshEvent()}) are compared with the last applied ones, so only credentials that
- * actually changed are propagated.
+ * or all of them for {@code new RefreshEvent()}) are compared with the ones last applied to each factory, so only
+ * credentials that actually changed are propagated, and a factory that failed to apply a change, while another
+ * applied it, receives it again with the next refresh event, as the other one receives a later change back.
  * <p>
  * The credentials the pools are created with are recorded when the refresher is created, at startup together with the
  * datasources. The refresher, not the datasource factories, holds the context: a factory and the pools it created can
@@ -91,10 +94,16 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
     private final Supplier<Collection<BaseDatasourceFactory>> datasourceFactories;
 
     /**
-     * The last known configured credentials per datasource, used to detect changes on a full refresh.
+     * The configured credentials per datasource when the refresher was created, which the pools were created with.
      * Passwords are kept only as salted digests.
      */
     private final Map<String, CredentialsFingerprint> knownCredentials = new ConcurrentHashMap<>(2);
+
+    /**
+     * The credentials last applied per factory and datasource, where they differ from the {@link #knownCredentials}.
+     * Guarded by {@link #refreshLock}.
+     */
+    private final Map<BaseDatasourceFactory, Map<String, CredentialsFingerprint>> appliedCredentials = new IdentityHashMap<>(2);
 
     private final byte[] passwordDigestSalt = new byte[16];
 
@@ -178,60 +187,73 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
     }
 
     /**
-     * Compares the configured credentials of the datasource with the last applied ones and applies the ones that changed.
+     * Compares the configured credentials of the datasource with the ones last applied to each factory and applies the
+     * ones that changed.
      *
      * @param dataSourceName The datasource name
      */
     private void refreshCredentials(String dataSourceName) {
-        CredentialsFingerprint previous = knownCredentials.getOrDefault(dataSourceName, NO_CREDENTIALS);
+        CredentialsFingerprint initial = knownCredentials.getOrDefault(dataSourceName, NO_CREDENTIALS);
         DataSourceCredentials current = readConfiguredCredentials(dataSourceName);
         CredentialsFingerprint currentFingerprint = fingerprint(current);
-        boolean userNameChanged = !Objects.equals(previous.userName(), currentFingerprint.userName());
-        boolean passwordChanged = !Objects.equals(previous.passwordDigest(), currentFingerprint.passwordDigest());
-        if (!userNameChanged && !passwordChanged) {
+        if (currentFingerprint.equals(initial) && appliedCredentials.values().stream()
+                .allMatch(applied -> currentFingerprint.equals(applied.getOrDefault(dataSourceName, initial)))) {
             return;
         }
-        // never combine a new username with an old password or the other way round, the last applied
-        // credentials are kept so the whole change is applied once the configuration is fixed
-        if (userNameChanged && StringUtils.isEmpty(current.userName())) {
-            warnIgnoredChange(dataSourceName, "username is changed to empty or could not be read");
-            return;
-        }
-        if (passwordChanged && current.password() == null) {
-            warnIgnoredChange(dataSourceName, "password is removed or could not be read");
-            return;
-        }
-        DataSourceCredentials changedCredentials = new DataSourceCredentials(
-            userNameChanged ? current.userName() : null,
-            passwordChanged ? current.password() : null
-        );
-        if (notifyCredentialsChanged(dataSourceName, changedCredentials)) {
-            knownCredentials.put(dataSourceName, currentFingerprint);
+        boolean warned = false;
+        for (BaseDatasourceFactory datasourceFactory : datasourceFactories.get()) {
+            Map<String, CredentialsFingerprint> applied = appliedCredentials.getOrDefault(datasourceFactory, Map.of());
+            CredentialsFingerprint previous = applied.getOrDefault(dataSourceName, initial);
+            boolean userNameChanged = !Objects.equals(previous.userName(), currentFingerprint.userName());
+            boolean passwordChanged = !Objects.equals(previous.passwordDigest(), currentFingerprint.passwordDigest());
+            if (!userNameChanged && !passwordChanged) {
+                continue;
+            }
+            // never combine a new username with an old password or the other way round, the last applied
+            // credentials are kept so the whole change is applied once the configuration is fixed
+            String ignored = null;
+            if (userNameChanged && StringUtils.isEmpty(current.userName())) {
+                ignored = "username is changed to empty or could not be read";
+            } else if (passwordChanged && current.password() == null) {
+                ignored = "password is removed or could not be read";
+            }
+            if (ignored != null) {
+                if (!warned) {
+                    warnIgnoredChange(dataSourceName, ignored);
+                    warned = true;
+                }
+                continue;
+            }
+            DataSourceCredentials changedCredentials = new DataSourceCredentials(
+                userNameChanged ? current.userName() : null,
+                passwordChanged ? current.password() : null
+            );
+            if (notifyCredentialsChanged(datasourceFactory, dataSourceName, changedCredentials)) {
+                appliedCredentials.computeIfAbsent(datasourceFactory, factory -> new HashMap<>(2)).put(dataSourceName, currentFingerprint);
+            }
         }
     }
 
     /**
-     * @return whether the credentials were updated, {@code false} if the update failed
+     * @return whether the factory updated the credentials, {@code false} if the update failed
      */
-    private boolean notifyCredentialsChanged(String dataSourceName, DataSourceCredentials dataSourceCredentials) {
+    private static boolean notifyCredentialsChanged(BaseDatasourceFactory datasourceFactory, String dataSourceName,
+                                                    DataSourceCredentials dataSourceCredentials) {
         if (LOG.isDebugEnabled()) {
             LOG.debug("Datasource [{}] credentials changed [{}]. Trying to refresh connection pool.", dataSourceName,
                 dataSourceCredentials.getChangeType());
         }
-        boolean updated = true;
-        for (BaseDatasourceFactory datasourceFactory : datasourceFactories.get()) {
-            try {
-                datasourceFactory.dataSourceCredentialsChanged(dataSourceName, dataSourceCredentials);
-            } catch (Exception e) {
-                // do not fail the refresh event publisher or prevent other datasources from being updated,
-                // the pool may now use credentials the database rejects until a later refresh event retries the change
-                if (LOG.isErrorEnabled()) {
-                    LOG.error("Failed to update credentials for datasource [{}]. The change is retried by a later refresh event.", dataSourceName, e);
-                }
-                updated = false;
+        try {
+            datasourceFactory.dataSourceCredentialsChanged(dataSourceName, dataSourceCredentials);
+            return true;
+        } catch (Exception e) {
+            // do not fail the refresh event publisher or prevent other datasources from being updated,
+            // the pool may now use credentials the database rejects until a later refresh event retries the change
+            if (LOG.isErrorEnabled()) {
+                LOG.error("Failed to update credentials for datasource [{}]. The change is retried by a later refresh event.", dataSourceName, e);
             }
+            return false;
         }
-        return updated;
     }
 
     private static void warnIgnoredChange(String dataSourceName, String reason) {
