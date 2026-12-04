@@ -82,6 +82,13 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
     private static final CredentialsFingerprint NO_CREDENTIALS = new CredentialsFingerprint(null, null);
 
     /**
+     * Recorded for a credential a factory failed to apply: the factory may have set it before it failed, so it
+     * matches no configured value and the next refresh event applies the configured one, even the one recorded before.
+     * A password digest is Base64 and a username has no NUL character, so neither equals it.
+     */
+    private static final String UNKNOWN = "\0unknown";
+
+    /**
      * The source of {@code new RefreshEvent()}, which Micronaut compares by identity to detect a full refresh.
      */
     private static final Map<String, Object> ALL_KEYS = new RefreshEvent().getSource();
@@ -94,14 +101,14 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
     private final Supplier<Collection<BaseDatasourceFactory>> datasourceFactories;
 
     /**
-     * The configured credentials per datasource when the refresher was created, which the pools were created with.
-     * Passwords are kept only as salted digests.
+     * The configured credentials per datasource when the refresher was created, which the pools were created with,
+     * and then the ones every factory applied. Passwords are kept only as salted digests.
      */
     private final Map<String, CredentialsFingerprint> knownCredentials = new ConcurrentHashMap<>(2);
 
     /**
-     * The credentials last applied per factory and datasource, where they differ from the {@link #knownCredentials}.
-     * Guarded by {@link #refreshLock}.
+     * The credentials last applied per factory and datasource, where they differ from the {@link #knownCredentials},
+     * until every factory applied them. Guarded by {@link #refreshLock}.
      */
     private final Map<BaseDatasourceFactory, Map<String, CredentialsFingerprint>> appliedCredentials = new IdentityHashMap<>(2);
 
@@ -201,6 +208,7 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
             return;
         }
         boolean warned = false;
+        boolean allApplied = true;
         for (BaseDatasourceFactory datasourceFactory : datasourceFactories.get()) {
             Map<String, CredentialsFingerprint> applied = appliedCredentials.getOrDefault(datasourceFactory, Map.of());
             CredentialsFingerprint previous = applied.getOrDefault(dataSourceName, initial);
@@ -222,15 +230,33 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
                     warnIgnoredChange(dataSourceName, ignored);
                     warned = true;
                 }
+                allApplied = false;
                 continue;
             }
             DataSourceCredentials changedCredentials = new DataSourceCredentials(
                 userNameChanged ? current.userName() : null,
                 passwordChanged ? current.password() : null
             );
+            CredentialsFingerprint recorded;
             if (notifyCredentialsChanged(datasourceFactory, dataSourceName, changedCredentials)) {
-                appliedCredentials.computeIfAbsent(datasourceFactory, factory -> new HashMap<>(2)).put(dataSourceName, currentFingerprint);
+                recorded = currentFingerprint;
+            } else {
+                // the factory may have set what it was given before it failed, as DBCP sets the credentials before it
+                // restarts the pool: what it was given is applied again with the next refresh event, even a rollback
+                recorded = new CredentialsFingerprint(
+                    userNameChanged ? UNKNOWN : previous.userName(),
+                    passwordChanged ? UNKNOWN : previous.passwordDigest()
+                );
+                allApplied = false;
             }
+            appliedCredentials.computeIfAbsent(datasourceFactory, factory -> new HashMap<>(2)).put(dataSourceName, recorded);
+        }
+        if (allApplied) {
+            // every factory has the configured credentials: the next refresh event without a change returns early,
+            // without looking up the factories again
+            knownCredentials.put(dataSourceName, currentFingerprint);
+            appliedCredentials.values().forEach(applied -> applied.remove(dataSourceName));
+            appliedCredentials.values().removeIf(Map::isEmpty);
         }
     }
 
