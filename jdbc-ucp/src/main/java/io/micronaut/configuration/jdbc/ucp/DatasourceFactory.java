@@ -79,7 +79,8 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
      * configuration, whose implementation resolves through the application context: development mode binds the
      * configuration again for each restart, and a change under {@value UniversalConnectionPoolManagerConfiguration#PREFIX}
      * releases the factory. It holds the manager bean, which is the manager of the JVM,
-     * {@link UniversalConnectionPoolManagerImpl#getUniversalConnectionPoolManager()}, unless the application replaces it.
+     * {@link UniversalConnectionPoolManagerImpl#getUniversalConnectionPoolManager()}, unless the application replaces it,
+     * to destroy the pools it created; the pool metadata of each context reads the manager bean of that context.
      *
      * @param dataSourceResolver The data source resolver
      * @param configuration The configuration of the connection pool manager
@@ -94,6 +95,18 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
         this.connectionPoolManagerEnabled = configuration.isEnabled();
         this.connectionPoolManager = connectionPoolManagerEnabled ? connectionPoolManager : null;
         this.dataSourceResolver = dataSourceResolver == null ? DataSourceResolver.DEFAULT : dataSourceResolver;
+    }
+
+    /**
+     * Constructor for a factory that destroys its pools through the manager of the JVM.
+     *
+     * @param dataSourceResolver The data source resolver
+     * @param configuration The configuration of the connection pool manager
+     * @since 7.3.0
+     */
+    public DatasourceFactory(@Nullable DataSourceResolver dataSourceResolver,
+                             UniversalConnectionPoolManagerConfiguration configuration) {
+        this(dataSourceResolver, configuration, configuration.isEnabled() ? jvmConnectionPoolManager() : null);
     }
 
     /**
@@ -174,14 +187,29 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
      *
      * @param dataSource The actual datasource
      * @return a {@link OracleUcpDataSourcePoolMetadata}
+     * @deprecated Use {@link #ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)} instead.
+     */
+    @Deprecated(since = "7.3.0", forRemoval = true)
+    public @Nullable OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata(DataSource dataSource) {
+        return ucpDataSourcePoolMetadata(dataSource, connectionPoolManager);
+    }
+
+    /**
+     * Method to create a metadata object that allows pool value lookup for each datasource object.
+     *
+     * @param dataSource The actual datasource
+     * @param connectionPoolManager The connection pool manager of the context, absent when it is disabled
+     * @return a {@link OracleUcpDataSourcePoolMetadata}
+     * @since 7.3.0
      */
     @EachBean(DataSource.class)
     @Requires(beans = {DatasourceConfiguration.class})
-    public @Nullable OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata(DataSource dataSource) {
+    public @Nullable OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata(DataSource dataSource,
+                                                                             @Nullable UniversalConnectionPoolManager connectionPoolManager) {
         OracleUcpDataSourcePoolMetadata ucpDataSourcePoolMetadata = null;
 
         if (dataSourceResolver.resolve(dataSource) instanceof PoolDataSource resolved) {
-            ucpDataSourcePoolMetadata = new OracleUcpDataSourcePoolMetadata(resolved, connectionPoolManager);
+            ucpDataSourcePoolMetadata = new OracleUcpDataSourcePoolMetadata(resolved, connectionPoolManagerEnabled ? connectionPoolManager : null);
         }
         return ucpDataSourcePoolMetadata;
     }
