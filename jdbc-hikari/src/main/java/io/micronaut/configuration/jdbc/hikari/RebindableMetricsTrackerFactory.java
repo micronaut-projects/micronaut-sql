@@ -30,7 +30,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * a restart. Hikari accepts a meter registry, or a tracker factory, once per pool, so the pool is given this tracker,
  * which reports to the registry of the application context that currently uses the pool: each context binds its
  * registry as it is served the pool, and unbinds it as it stops. Binding or unbinding a registry removes the meters
- * of the pool from the previous registry, so the pool neither keeps that registry nor reports to it.
+ * of the pool from the previous registry, so the pool neither keeps that registry nor reports to it. Only the context
+ * that bound last unbinds, so that a context stopping after the next one was served the pool, which may share its
+ * registry, leaves the meters of the next one in place.
  * <p>
  * Outside development mode a pool is given the registry itself, with no indirection on the path of a connection.
  *
@@ -43,13 +45,16 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
 
     private final AtomicReference<IMetricsTracker> tracker = new AtomicReference<>(NONE);
     private @Nullable MeterRegistry registry;
+    private @Nullable Object owner;
     private @Nullable String poolName;
     private @Nullable PoolStats poolStats;
 
     /**
+     * @param owner What bound the registry, which alone unbinds it
      * @param registry The registry the pool reports to first
      */
-    RebindableMetricsTrackerFactory(MeterRegistry registry) {
+    RebindableMetricsTrackerFactory(Object owner, MeterRegistry registry) {
+        this.owner = owner;
         this.registry = registry;
     }
 
@@ -64,9 +69,11 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
     /**
      * Reports to the given registry from now on, and removes the meters of the pool from the previous one.
      *
+     * @param owner What binds the registry, which alone unbinds it from now on
      * @param registry The registry of the application context that uses the pool
      */
-    synchronized void bind(MeterRegistry registry) {
+    synchronized void bind(Object owner, MeterRegistry registry) {
+        this.owner = owner;
         if (this.registry != registry) {
             this.registry = registry;
             replaceTracker();
@@ -74,13 +81,14 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
     }
 
     /**
-     * Stops reporting to the given registry, and removes the meters of the pool from it, unless the pool already
-     * reports to another.
+     * Stops reporting, and removes the meters of the pool from the registry, unless another owner bound a registry,
+     * possibly the same one, since.
      *
-     * @param registry The registry of an application context that stops
+     * @param owner What bound the registry, in an application context that stops
      */
-    synchronized void unbind(MeterRegistry registry) {
-        if (this.registry == registry) {
+    synchronized void unbind(Object owner) {
+        if (this.owner == owner) {
+            this.owner = null;
             this.registry = null;
             replaceTracker();
         }
@@ -126,6 +134,7 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
      */
     @Override
     public synchronized void close() {
+        owner = null;
         registry = null;
         replaceTracker();
     }
