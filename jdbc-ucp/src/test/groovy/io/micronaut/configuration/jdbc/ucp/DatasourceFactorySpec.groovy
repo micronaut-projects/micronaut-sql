@@ -22,6 +22,8 @@ import io.micronaut.context.event.ApplicationEventPublisher
 import io.micronaut.context.event.BeanDestroyedEvent
 import io.micronaut.core.value.PropertyResolver
 import io.micronaut.inject.BeanDefinition
+import io.micronaut.configuration.jdbc.ucp.metadata.OracleUcpDataSourcePoolMetadata
+import io.micronaut.configuration.jdbc.ucp.test.RecordingConnectionPoolManagerFactory
 import io.micronaut.inject.qualifiers.Qualifiers
 import io.micronaut.jdbc.DataSourceResolver
 import oracle.ucp.admin.UniversalConnectionPoolManager
@@ -48,7 +50,8 @@ class DatasourceFactorySpec extends Specification {
                 applicationContext.getBeanDefinitions(DatasourceConfiguration)
 
         then:
-        // the factory receives no connection pool manager, whose bean receives a configuration implemented by introduction advice
+        // the factory receives the connection pool manager, which is the manager of the JVM, not the definition of its
+        // bean, which receives a configuration implemented by introduction advice
         !pools.isEmpty()
         pools.every { it.stringValues(Retain, "invalidatedBy") == ["datasources", "micronaut.application", "ucp-manager"] as String[] }
         closure.every { BeanDefinition<?> definition ->
@@ -82,6 +85,35 @@ class DatasourceFactorySpec extends Specification {
         then: "its pool is destroyed while the context is still running"
         applicationContext.isRunning()
         !manager.connectionPoolNames.contains(poolName)
+
+        cleanup:
+        applicationContext.close()
+    }
+
+    void "an application that replaces the connection pool manager has the pool values and the shutdown go through it"() {
+        given:
+        RecordingConnectionPoolManagerFactory.CALLS.clear()
+        ApplicationContext applicationContext = ApplicationContext.run([
+                "spec.name"                   : "ReplacedConnectionPoolManager",
+                "datasources.default.url"     : "jdbc:h2:mem:replacedManager;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+                "datasources.default.username": "sa",
+                "datasources.default.password": ""
+        ], "test")
+        String poolName = openPool(applicationContext)
+
+        when:
+        Integer max = applicationContext.getBean(OracleUcpDataSourcePoolMetadata).max
+
+        then:
+        max != null
+        RecordingConnectionPoolManagerFactory.CALLS.contains("getConnectionPool")
+
+        when:
+        applicationContext.close()
+
+        then:
+        RecordingConnectionPoolManagerFactory.CALLS.contains("destroyConnectionPool")
+        !UniversalConnectionPoolManagerImpl.getUniversalConnectionPoolManager().connectionPoolNames.contains(poolName)
 
         cleanup:
         applicationContext.close()
