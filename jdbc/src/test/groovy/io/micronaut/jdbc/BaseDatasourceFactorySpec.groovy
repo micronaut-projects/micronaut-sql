@@ -394,12 +394,13 @@ class BaseDatasourceFactorySpec extends Specification {
         applicationContext.environment.refresh()
         refresher.onApplicationEvent(new RefreshEvent())
 
-        then: "the factory that applied the rotation applies the rollback, and the other one has nothing to change"
+        then: "the factory that applied the rotation applies the rollback, and the one that failed, which may have set the rotated password before it failed, applies it too"
         accepting.changes == [new Change("default", null, "pwd")]
-        failing.changes.isEmpty()
+        failing.changes == [new Change("default", null, "pwd")]
 
         when: "the rotation is made again"
         accepting.changes.clear()
+        failing.changes.clear()
         System.setProperty(PASSWORD, "new-pwd")
         applicationContext.environment.refresh()
         refresher.onApplicationEvent(new RefreshEvent())
@@ -407,6 +408,64 @@ class BaseDatasourceFactorySpec extends Specification {
         then: "both apply it"
         accepting.changes == [new Change("default", null, "new-pwd")]
         failing.changes == [new Change("default", null, "new-pwd")]
+    }
+
+    void "a factory that set the new password and then failed receives the previous password when the rotation is rolled back"() {
+        given:
+        def factory = new RecordingFactory(applicationContext, "default", true)
+
+        when: "the factory sets the rotated password and fails to restart its pool"
+        System.setProperty(PASSWORD, "new-pwd")
+        applicationContext.environment.refresh()
+        factory.onApplicationEvent(new RefreshEvent())
+
+        then:
+        noExceptionThrown()
+        factory.changes == [new Change("default", null, "new-pwd")]
+
+        when: "the rotation is rolled back"
+        factory.failingDataSource = null
+        factory.changes.clear()
+        System.setProperty(PASSWORD, "pwd")
+        applicationContext.environment.refresh()
+        factory.onApplicationEvent(new RefreshEvent())
+
+        then: "the configured password is applied again"
+        factory.changes == [new Change("default", null, "pwd")]
+
+        when: "nothing changes"
+        factory.changes.clear()
+        factory.onApplicationEvent(new RefreshEvent())
+
+        then:
+        factory.changes.isEmpty()
+    }
+
+    void "refresh events without a change after a rotation every factory applied do not look up the factories"() {
+        given:
+        def recording = new RecordingFactory(applicationContext)
+        int lookups = 0
+        def refresher = new DataSourceCredentialsRefresher(applicationContext, () -> {
+            lookups++
+            [recording] as Collection<BaseDatasourceFactory>
+        })
+
+        when:
+        System.setProperty(PASSWORD, "new-pwd")
+        def diff = applicationContext.environment.refreshAndDiff()
+        refresher.onApplicationEvent(new RefreshEvent(diff))
+
+        then:
+        recording.changes == [new Change("default", null, "new-pwd")]
+        lookups == 1
+
+        when:
+        refresher.onApplicationEvent(new RefreshEvent())
+        refresher.onApplicationEvent(new RefreshEvent(['datasources.default.password': 'pwd']))
+
+        then:
+        recording.changes.size() == 1
+        lookups == 1
     }
 
     private static ApplicationContext multipleDataSourcesContext() {
@@ -478,10 +537,12 @@ class BaseDatasourceFactorySpec extends Specification {
 
         final List<Change> changes = []
         String failingDataSource
+        final boolean appliesBeforeFailing
         final DataSourceCredentialsRefresher refresher
 
-        RecordingFactory(ApplicationContext applicationContext, String failingDataSource = null) {
+        RecordingFactory(ApplicationContext applicationContext, String failingDataSource = null, boolean appliesBeforeFailing = false) {
             this.failingDataSource = failingDataSource
+            this.appliesBeforeFailing = appliesBeforeFailing
             this.refresher = new DataSourceCredentialsRefresher(applicationContext, () -> [this] as Collection<BaseDatasourceFactory>)
         }
 
@@ -491,10 +552,15 @@ class BaseDatasourceFactorySpec extends Specification {
 
         @Override
         protected void dataSourceCredentialsChanged(String dataSourceName, DataSourceCredentials dataSourceCredentials) {
-            if (dataSourceName == failingDataSource) {
+            boolean failing = dataSourceName == failingDataSource
+            if (failing && !appliesBeforeFailing) {
                 throw new IllegalStateException("Simulated failure for " + dataSourceName)
             }
+            // as DBCP does, which sets the credentials and then restarts the pool
             changes << new Change(dataSourceName, dataSourceCredentials.userName(), dataSourceCredentials.password())
+            if (failing) {
+                throw new IllegalStateException("Simulated failure for " + dataSourceName)
+            }
         }
     }
 
