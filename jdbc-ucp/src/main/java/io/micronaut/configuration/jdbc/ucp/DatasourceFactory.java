@@ -265,7 +265,7 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
 
     private void close(PoolDataSource dataSource) {
         try {
-            UniversalConnectionPoolManager connectionPoolManager = this.connectionPoolManager;
+            UniversalConnectionPoolManager poolManager = connectionPoolManager;
             if (!connectionPoolManagerEnabled) {
                 // disabling the manager only leaves the pool to start with its first connection: UCP then registers it
                 // with the manager of the JVM all the same, and that manager is the only way to destroy it. A data
@@ -273,13 +273,13 @@ public class DatasourceFactory extends BaseDatasourceFactory implements AutoClos
                 if (dataSource.getStatistics() == null) {
                     return;
                 }
-                connectionPoolManager = jvmConnectionPoolManager();
+                poolManager = jvmConnectionPoolManager();
             }
-            if (connectionPoolManager != null) {
+            if (poolManager != null) {
                 if (LOG.isDebugEnabled()) {
                     LOG.debug("Closing connection pool named: {}", dataSource.getConnectionPoolName());
                 }
-                connectionPoolManager.destroyConnectionPool(dataSource.getConnectionPoolName());
+                poolManager.destroyConnectionPool(dataSource.getConnectionPoolName());
             }
         } catch (Exception e) {
             if (LOG.isWarnEnabled()) {

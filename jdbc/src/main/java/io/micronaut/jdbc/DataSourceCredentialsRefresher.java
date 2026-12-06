@@ -203,53 +203,15 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
         CredentialsFingerprint initial = knownCredentials.getOrDefault(dataSourceName, NO_CREDENTIALS);
         DataSourceCredentials current = readConfiguredCredentials(dataSourceName);
         CredentialsFingerprint currentFingerprint = fingerprint(current);
-        if (currentFingerprint.equals(initial) && appliedCredentials.values().stream()
-                .allMatch(applied -> currentFingerprint.equals(applied.getOrDefault(dataSourceName, initial)))) {
+        if (isApplied(dataSourceName, initial, currentFingerprint)) {
             return;
         }
-        boolean warned = false;
+        CredentialsRefresh refresh = new CredentialsRefresh(dataSourceName, initial, current, currentFingerprint);
         boolean allApplied = true;
         for (BaseDatasourceFactory datasourceFactory : datasourceFactories.get()) {
-            Map<String, CredentialsFingerprint> applied = appliedCredentials.getOrDefault(datasourceFactory, Map.of());
-            CredentialsFingerprint previous = applied.getOrDefault(dataSourceName, initial);
-            boolean userNameChanged = !Objects.equals(previous.userName(), currentFingerprint.userName());
-            boolean passwordChanged = !Objects.equals(previous.passwordDigest(), currentFingerprint.passwordDigest());
-            if (!userNameChanged && !passwordChanged) {
-                continue;
-            }
-            // never combine a new username with an old password or the other way round, the last applied
-            // credentials are kept so the whole change is applied once the configuration is fixed
-            String ignored = null;
-            if (userNameChanged && StringUtils.isEmpty(current.userName())) {
-                ignored = "username is changed to empty or could not be read";
-            } else if (passwordChanged && current.password() == null) {
-                ignored = "password is removed or could not be read";
-            }
-            if (ignored != null) {
-                if (!warned) {
-                    warnIgnoredChange(dataSourceName, ignored);
-                    warned = true;
-                }
-                allApplied = false;
-                continue;
-            }
-            DataSourceCredentials changedCredentials = new DataSourceCredentials(
-                userNameChanged ? current.userName() : null,
-                passwordChanged ? current.password() : null
-            );
-            CredentialsFingerprint recorded;
-            if (notifyCredentialsChanged(datasourceFactory, dataSourceName, changedCredentials)) {
-                recorded = currentFingerprint;
-            } else {
-                // the factory may have set what it was given before it failed, as DBCP sets the credentials before it
-                // restarts the pool: what it was given is applied again with the next refresh event, even a rollback
-                recorded = new CredentialsFingerprint(
-                    userNameChanged ? UNKNOWN : previous.userName(),
-                    passwordChanged ? UNKNOWN : previous.passwordDigest()
-                );
+            if (!refresh.applyTo(datasourceFactory)) {
                 allApplied = false;
             }
-            appliedCredentials.computeIfAbsent(datasourceFactory, factory -> new HashMap<>(2)).put(dataSourceName, recorded);
         }
         if (allApplied) {
             // every factory has the configured credentials: the next refresh event without a change returns early,
@@ -258,6 +220,21 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
             appliedCredentials.values().forEach(applied -> applied.remove(dataSourceName));
             appliedCredentials.values().removeIf(Map::isEmpty);
         }
+    }
+
+    /**
+     * @return whether the credentials are the known ones, and every factory that recorded others has them too
+     */
+    private boolean isApplied(String dataSourceName, CredentialsFingerprint initial, CredentialsFingerprint current) {
+        if (!current.equals(initial)) {
+            return false;
+        }
+        for (Map<String, CredentialsFingerprint> applied : appliedCredentials.values()) {
+            if (!current.equals(applied.getOrDefault(dataSourceName, initial))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -361,6 +338,74 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
      * @param userName The username
      * @param passwordDigest The salted digest of the password
      */
+    /**
+     * The refresh of the credentials of one datasource, applied to each factory in turn.
+     */
+    private final class CredentialsRefresh {
+
+        private final String dataSourceName;
+        private final CredentialsFingerprint initial;
+        private final DataSourceCredentials current;
+        private final CredentialsFingerprint currentFingerprint;
+        private boolean warned;
+
+        CredentialsRefresh(String dataSourceName, CredentialsFingerprint initial, DataSourceCredentials current,
+                           CredentialsFingerprint currentFingerprint) {
+            this.dataSourceName = dataSourceName;
+            this.initial = initial;
+            this.current = current;
+            this.currentFingerprint = currentFingerprint;
+        }
+
+        /**
+         * Applies the credentials that changed since the factory last applied them.
+         *
+         * @param datasourceFactory The factory
+         * @return whether the factory has the configured credentials afterwards
+         */
+        boolean applyTo(BaseDatasourceFactory datasourceFactory) {
+            CredentialsFingerprint previous = appliedCredentials.getOrDefault(datasourceFactory, Map.of()).getOrDefault(dataSourceName, initial);
+            boolean userNameChanged = !Objects.equals(previous.userName(), currentFingerprint.userName());
+            boolean passwordChanged = !Objects.equals(previous.passwordDigest(), currentFingerprint.passwordDigest());
+            if (!userNameChanged && !passwordChanged) {
+                return true;
+            }
+            // never combine a new username with an old password or the other way round, the last applied
+            // credentials are kept so the whole change is applied once the configuration is fixed
+            String ignored = ignoredChange(userNameChanged, passwordChanged);
+            if (ignored != null) {
+                if (!warned) {
+                    warnIgnoredChange(dataSourceName, ignored);
+                    warned = true;
+                }
+                return false;
+            }
+            DataSourceCredentials changedCredentials = new DataSourceCredentials(
+                userNameChanged ? current.userName() : null,
+                passwordChanged ? current.password() : null
+            );
+            boolean applied = notifyCredentialsChanged(datasourceFactory, dataSourceName, changedCredentials);
+            // the factory may have set what it was given before it failed, as DBCP sets the credentials before it
+            // restarts the pool: what it was given is applied again with the next refresh event, even a rollback
+            CredentialsFingerprint recorded = applied ? currentFingerprint : new CredentialsFingerprint(
+                userNameChanged ? UNKNOWN : previous.userName(),
+                passwordChanged ? UNKNOWN : previous.passwordDigest()
+            );
+            appliedCredentials.computeIfAbsent(datasourceFactory, factory -> HashMap.newHashMap(2)).put(dataSourceName, recorded);
+            return applied;
+        }
+
+        private @Nullable String ignoredChange(boolean userNameChanged, boolean passwordChanged) {
+            if (userNameChanged && StringUtils.isEmpty(current.userName())) {
+                return "username is changed to empty or could not be read";
+            }
+            if (passwordChanged && current.password() == null) {
+                return "password is removed or could not be read";
+            }
+            return null;
+        }
+    }
+
     private record CredentialsFingerprint(@Nullable String userName, @Nullable String passwordDigest) {
     }
 }
