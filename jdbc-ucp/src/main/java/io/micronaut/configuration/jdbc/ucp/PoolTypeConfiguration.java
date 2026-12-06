@@ -20,6 +20,8 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.jdbc.BasicJdbcConfiguration;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
+
 /**
  * The settings that choose between an XA and a plain pool, which {@link DatasourceConfiguration} must know before it is
  * bound to the pool, since it binds its other settings to that pool. They are a configuration bean of their own so
@@ -35,7 +37,11 @@ final class PoolTypeConfiguration {
     private boolean xa;
     private @Nullable String connectionFactoryClassName;
     private @Nullable String driverClassName;
-    private @Nullable ClassLoader classLoader;
+    /**
+     * Held weakly: the context that created this bean holds its class loader while the pool type is chosen, and in
+     * development mode that loader is the one of a generation, which nothing that outlives the generation may keep.
+     */
+    private @Nullable WeakReference<ClassLoader> classLoader;
     private boolean developmentMode;
 
     /**
@@ -43,7 +49,7 @@ final class PoolTypeConfiguration {
      * @param developmentMode Whether development mode is on, in which the pool may be retained across a restart
      */
     void useEnvironmentSettings(ClassLoader classLoader, boolean developmentMode) {
-        this.classLoader = classLoader;
+        this.classLoader = new WeakReference<>(classLoader);
         this.developmentMode = developmentMode;
     }
 
@@ -51,7 +57,8 @@ final class PoolTypeConfiguration {
      * @return The class loader of the application context, or else the one of this module
      */
     ClassLoader classLoader() {
-        return classLoader != null ? classLoader : PoolTypeConfiguration.class.getClassLoader();
+        ClassLoader loader = classLoader != null ? classLoader.get() : null;
+        return loader != null ? loader : PoolTypeConfiguration.class.getClassLoader();
     }
 
     /**
