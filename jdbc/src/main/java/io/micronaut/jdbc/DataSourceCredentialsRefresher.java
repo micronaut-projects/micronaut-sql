@@ -333,12 +333,6 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
     }
 
     /**
-     * The last known credentials of a datasource.
-     *
-     * @param userName The username
-     * @param passwordDigest The salted digest of the password
-     */
-    /**
      * The refresh of the credentials of one datasource, applied to each factory in turn.
      */
     private final class CredentialsRefresh {
@@ -406,6 +400,12 @@ final class DataSourceCredentialsRefresher implements RefreshEventListener {
         }
     }
 
+    /**
+     * The last known credentials of a datasource.
+     *
+     * @param userName The username
+     * @param passwordDigest The salted digest of the password
+     */
     private record CredentialsFingerprint(@Nullable String userName, @Nullable String passwordDigest) {
     }
 }
