@@ -130,12 +130,16 @@ final class RebindableMetricsTrackerFactory implements MetricsTrackerFactory, IM
     }
 
     /**
-     * Called as the pool shuts down: removes its meters from the registry it reports to.
+     * Called as the pool shuts down: removes its meters from the registry it reports to, and lets go of the statistics
+     * of the pool, which hold it, so that a context that goes on running keeps no closed pool, and a registry bound
+     * later gets no meters of it.
      */
     @Override
     public synchronized void close() {
         owner = null;
         registry = null;
         replaceTracker();
+        poolName = null;
+        poolStats = null;
     }
 }

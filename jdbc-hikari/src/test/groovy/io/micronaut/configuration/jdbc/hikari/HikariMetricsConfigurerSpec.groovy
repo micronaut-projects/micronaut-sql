@@ -15,6 +15,7 @@
  */
 package io.micronaut.configuration.jdbc.hikari
 
+import com.zaxxer.hikari.metrics.PoolStats
 import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -29,6 +30,30 @@ import static io.micronaut.configuration.metrics.micrometer.MeterRegistryFactory
 import static io.micronaut.configuration.metrics.micrometer.MeterRegistryFactory.MICRONAUT_METRICS_ENABLED
 
 class HikariMetricsConfigurerSpec extends Specification {
+
+    void "in development mode a pool that closes while its context goes on running is no longer held, and a registry bound later gets no meters of it"() {
+        given:
+        MeterRegistry first = new SimpleMeterRegistry()
+        def trackerFactory = new RebindableMetricsTrackerFactory(this, first)
+        trackerFactory.create('closing', new PoolStats(0) {
+            @Override
+            protected void update() {
+            }
+        })
+
+        expect:
+        !first.meters.isEmpty()
+
+        when: 'the pool shuts down, as Hikari closes its tracker'
+        trackerFactory.close()
+        MeterRegistry second = new SimpleMeterRegistry()
+        trackerFactory.bind(this, second)
+
+        then:
+        first.meters.isEmpty()
+        second.meters.isEmpty()
+        trackerFactory.@poolStats == null
+    }
 
     void "each pool of the factory reports to the meter registry"() {
         given:
