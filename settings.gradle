@@ -1,5 +1,9 @@
 pluginManagement {
     repositories {
+        maven {
+            name = providers.gradleProperty('mavenCentralMirrorName').get()
+            url = uri(providers.gradleProperty('mavenCentralMirrorUrl').get())
+        }
         gradlePluginPortal()
         mavenCentral()
     }
@@ -95,3 +99,13 @@ include 'test-suite'
 include 'test-suite-groovy'
 include 'test-suite-kotlin'
 include 'test-suite-python'
+
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            name = providers.gradleProperty('mavenCentralMirrorName').get()
+            url = uri(providers.gradleProperty('mavenCentralMirrorUrl').get())
+        }
+        mavenCentral()
+    }
+}

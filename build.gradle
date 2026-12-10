@@ -2,10 +2,6 @@ plugins {
     id "io.micronaut.build.internal.parent"
 }
 
-repositories {
-    mavenCentral()
-}
-
 if (System.getenv("SONAR_TOKEN") != null) {
     sonarqube {
         properties {
