@@ -60,7 +60,7 @@ sfm-reflect = "9.0.2"
 managed-ongres-scram = "3.4"
 
 # Needed to compile against Hibernate APIs whose class metadata references Checker Framework annotations
-managed-checker-qual = "4.4.0"
+managed-checker-qual = "4.5.0"
 
 # Jackson 2 is pulled in transitively by Vert.x with known vulnerabilities in older releases
 jackson2 = "2.23.0"
