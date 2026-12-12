@@ -267,12 +267,18 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
     private static @Nullable DataSource lookup(String name, StandardServiceRegistryBuilder builder) {
         // the JNDI service ignores the registry it is given, but needs one: the builder's own, or one that does nothing
         // when an application gave the builder a bootstrap registry of its own kind
-        ServiceRegistryImplementor registry = builder.getBootstrapServiceRegistry() instanceof ServiceRegistryImplementor own
-            ? own
-            : new UnusedServiceRegistry();
+        if (builder.getBootstrapServiceRegistry() instanceof ServiceRegistryImplementor own) {
+            return lookup(name, builder.getSettings(), own);
+        }
+        try (UnusedServiceRegistry unused = new UnusedServiceRegistry()) {
+            return lookup(name, builder.getSettings(), unused);
+        }
+    }
+
+    private static @Nullable DataSource lookup(String name, Map<String, Object> settings, ServiceRegistryImplementor registry) {
         try {
             // the service Hibernate builds from the same settings
-            Object located = JndiServiceInitiator.INSTANCE.initiateService(builder.getSettings(), registry).locate(name);
+            Object located = JndiServiceInitiator.INSTANCE.initiateService(settings, registry).locate(name);
             return located instanceof DataSource dataSource ? dataSource : null;
         } catch (RuntimeException e) {
             LOG.debug("Cannot look up the data source [{}] in JNDI", name, e);
