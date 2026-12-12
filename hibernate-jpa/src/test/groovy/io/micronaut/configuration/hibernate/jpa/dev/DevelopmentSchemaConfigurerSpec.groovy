@@ -103,6 +103,57 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         next.settings["hibernate.hbm2ddl.auto"] == "update"
     }
 
+    void "a data source looked up in JNDI is the pool bound to the name, which Hibernate reads before another"() {
+        given:
+        DataSource retained = Stub(DataSource)
+        DataSource fresh = Stub(DataSource)
+        DataSource rebound = Stub(DataSource)
+        SpecJndi.BOUND.put("jdbc/retained", retained)
+        def configurer = new DevelopmentSchemaConfigurer(provider(Stub(DataSource)), null)
+        def jpa = new JpaConfiguration("default", context, null)
+
+        when: "the first session factory on the named pool"
+        def first = jndiBuilder("jdbc/retained")
+        configurer.configure(jpa, first)
+
+        then: "Hibernate is given the pool looked up, which a provider may create on each lookup"
+        first.settings["hibernate.hbm2ddl.auto"] == "create"
+        first.settings["hibernate.connection.datasource"].is(retained)
+
+        when: "the next on the same name, with a fresh pool under the key of the specification"
+        def next = jndiBuilder("jdbc/retained", "jakarta.persistence.nonJtaDataSource": fresh)
+        configurer.configure(jpa, next)
+
+        then: "the named pool is the one Hibernate uses, and it was built on"
+        next.settings["hibernate.hbm2ddl.auto"] == "update"
+
+        when: "the name is bound to a fresh pool"
+        SpecJndi.BOUND.put("jdbc/retained", rebound)
+        def fresher = jndiBuilder("jdbc/retained")
+        configurer.configure(jpa, fresher)
+
+        then: "its schema is generated as configured"
+        fresher.settings["hibernate.hbm2ddl.auto"] == "create"
+
+        when: "a name bound to nothing, which Hibernate fails on"
+        def unbound = jndiBuilder("jdbc/unbound")
+        configurer.configure(jpa, unbound)
+
+        then: "is left as configured"
+        unbound.settings["hibernate.hbm2ddl.auto"] == "create"
+        unbound.settings["hibernate.connection.datasource"] == "jdbc/unbound"
+
+        cleanup:
+        SpecJndi.BOUND.clear()
+    }
+
+    private static StandardServiceRegistryBuilder jndiBuilder(Map<String, Object> more = [:], String name) {
+        builder([
+            "hibernate.hbm2ddl.auto"        : "create",
+            "hibernate.jndi.class"          : SpecJndi.name,
+            "hibernate.connection.datasource": name] + more)
+    }
+
     void "a persistence unit without a data source is left as configured"() {
         given:
         def configurer = new DevelopmentSchemaConfigurer(provider(null), null)

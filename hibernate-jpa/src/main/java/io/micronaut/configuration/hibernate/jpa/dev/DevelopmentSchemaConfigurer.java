@@ -28,6 +28,7 @@ import io.micronaut.jdbc.DataSourceResolver;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.SchemaToolingSettings;
+import org.hibernate.engine.jndi.internal.JndiServiceInitiator;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.jspecify.annotations.Nullable;
@@ -65,7 +66,8 @@ import java.util.TreeMap;
  * a {@code create} that another setting overrides, as {@code none} of the specification does, is left alone.</p>
  *
  * <p>It remembers the data sources weakly and by identity, and nothing else: the pools are of the classes that
- * outlive each generation, and one the runtime closes and releases is forgotten.</p>
+ * outlive each generation, and one the runtime closes and releases is forgotten. A data source that Hibernate looks
+ * up in JNDI is looked up as Hibernate does, and the pool bound to the name remembered.</p>
  *
  * @author graemerocher
  * @since 7.3.0
@@ -138,7 +140,7 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
     @Override
     public void configure(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder standardServiceRegistryBuilder) {
         Map<String, Object> settings = standardServiceRegistryBuilder.getSettings();
-        DataSource dataSource = dataSource(jpaConfiguration, settings);
+        DataSource dataSource = dataSource(jpaConfiguration, standardServiceRegistryBuilder);
         if (dataSource == null) {
             return;
         }
@@ -153,11 +155,13 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
             return;
         }
         Map<String, Object> creates = createActions(settings);
-        LOG.warn("""
-            {} would drop and recreate the tables of persistence unit [{}] as each session factory starts, but \
-            development mode retained its data source across this restart: each of these settings is update instead, \
-            which drops no table and keeps the rows. To choose, {}""",
-            creates, jpaConfiguration.getName(), remedy(jpaConfiguration, creates.keySet()));
+        if (LOG.isWarnEnabled()) {
+            LOG.warn("""
+                {} would drop and recreate the tables of persistence unit [{}] as each session factory starts, but \
+                development mode retained its data source across this restart: each of these settings is update \
+                instead, which drops no table and keeps the rows. To choose, {}""",
+                creates, jpaConfiguration.getName(), remedy(jpaConfiguration, creates.keySet()));
+        }
         for (String key : creates.keySet()) {
             // Hibernate reads its own action names under the keys of the specification too
             standardServiceRegistryBuilder.applySetting(key, Action.UPDATE.getExternalHbm2ddlName());
@@ -165,16 +169,27 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
     }
 
     /**
-     * The data source the session factory is built on: the one of the settings, as an application's configurer may
-     * replace it, or the bean of the persistence unit's name.
+     * The data source the session factory is built on: the one of the setting Hibernate reads first, as an
+     * application's configurer may replace it, which is a pool or the JNDI name of one, or the bean of the persistence
+     * unit's name. A pool looked up by name replaces the name in the setting, so that Hibernate builds on the very
+     * pool remembered, whether or not the JNDI provider returns the same object on each lookup.
      *
      * @param jpaConfiguration The configuration of the persistence unit
-     * @param settings The settings of the registry
-     * @return The data source, or null when there is none
+     * @param builder The builder of the registry
+     * @return The data source, or null when there is none or the one of a JNDI name cannot be looked up
      */
-    private @Nullable DataSource dataSource(JpaConfiguration jpaConfiguration, Map<String, Object> settings) {
+    private @Nullable DataSource dataSource(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder builder) {
+        Map<String, Object> settings = builder.getSettings();
         for (String key : DATA_SOURCE_SETTINGS) {
-            if (settings.get(key) instanceof DataSource dataSource) {
+            Object value = settings.get(key);
+            if (value instanceof DataSource dataSource) {
+                return dataSource;
+            }
+            if (value instanceof String name && !name.isBlank()) {
+                DataSource dataSource = lookup(name, settings);
+                if (dataSource != null) {
+                    builder.applySetting(key, dataSource);
+                }
                 return dataSource;
             }
         }
@@ -235,6 +250,25 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
                 .append(String.join(", ", others)).append(" to create-drop or update in development");
         }
         return remedy.append('.').toString();
+    }
+
+    /**
+     * Looks a data source up in JNDI, as Hibernate does, with the JNDI settings of the registry: a name may be bound to
+     * a fresh pool at any time.
+     *
+     * @param name The JNDI name, as Hibernate looks it up
+     * @param settings The settings of the registry
+     * @return The data source bound to the name, or null when there is none, which Hibernate fails on too
+     */
+    private static @Nullable DataSource lookup(String name, Map<String, Object> settings) {
+        try {
+            // the service Hibernate builds from the same settings, without the registry
+            Object located = JndiServiceInitiator.INSTANCE.initiateService(settings, null).locate(name);
+            return located instanceof DataSource dataSource ? dataSource : null;
+        } catch (RuntimeException e) {
+            LOG.debug("Cannot look up the data source [{}] in JNDI", name, e);
+            return null;
+        }
     }
 
     /**

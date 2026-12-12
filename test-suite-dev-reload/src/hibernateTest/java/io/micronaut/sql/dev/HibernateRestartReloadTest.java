@@ -234,6 +234,61 @@ class HibernateRestartReloadTest {
     }
 
     @Test
+    void createKeepsTheRowsOfARetainedPoolLookedUpInJndiOnARestart() throws Exception {
+        try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
+            seededDatabase(harness, "create");
+            // binds the retained pool in JNDI, has Hibernate look it up by name, and gives the specification's key a
+            // fresh data source on each generation, which Hibernate does not use
+            harness.source(SETTINGS, """
+                package example;
+
+                import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
+                import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+                import io.micronaut.context.ApplicationContext;
+                import io.micronaut.jdbc.DataSourceResolver;
+                import io.micronaut.sql.dev.TestJndi;
+                import javax.sql.DataSource;
+                import org.h2.jdbcx.JdbcDataSource;
+                import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+
+                @jakarta.inject.Singleton
+                public class Settings implements StandardServiceRegistryBuilderConfigurer {
+                    private final DataSource dataSource;
+
+                    public Settings(DataSource dataSource, ApplicationContext context) {
+                        // the pool, which the contextual data source wraps
+                        this.dataSource = context.findBean(DataSourceResolver.class).orElse(DataSourceResolver.DEFAULT).resolve(dataSource);
+                    }
+
+                    @Override
+                    public void configure(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder builder) {
+                        TestJndi.BOUND.put("jdbc/retained", dataSource);
+                        builder.applySetting("hibernate.jndi.class", TestJndi.class.getName());
+                        builder.applySetting("hibernate.connection.datasource", "jdbc/retained");
+                        builder.applySetting("jakarta.persistence.nonJtaDataSource", new JdbcDataSource());
+                    }
+                }
+                """);
+            book(harness, false);
+            library(harness, false);
+            harness.start();
+            assertEquals(List.of(), invoke(harness.context(), "titles"), "create applies on the first start");
+            invoke(harness.context(), "save", "Dune");
+
+            book(harness, true);
+            library(harness, true);
+            harness.reload();
+            assertEquals(2, harness.generation());
+
+            assertEquals(List.of("Dune:null"), invoke(harness.context(), "titles"), "the restart dropped no table");
+            TestJndi.BOUND.clear();
+            ReloadTck.assertRetiredGenerationsCollected(harness);
+        } finally {
+            TestJndi.BOUND.clear();
+        }
+    }
+
+    @Test
     void createOfTheOrmContributorKeepsTheRowsOnARestart() throws Exception {
         try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
             seededDatabase(harness, "update\njpa.default.properties.hibernate.hbm2ddl.auto.orm=create");
