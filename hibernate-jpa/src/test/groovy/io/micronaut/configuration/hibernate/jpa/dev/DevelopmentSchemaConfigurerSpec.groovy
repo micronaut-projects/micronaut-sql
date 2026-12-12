@@ -3,7 +3,6 @@ package io.micronaut.configuration.hibernate.jpa.dev
 import io.micronaut.configuration.hibernate.jpa.JpaConfiguration
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.BeanProvider
-import io.micronaut.core.order.Ordered
 import io.micronaut.jdbc.DataSourceResolver
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder
 import org.hibernate.tool.schema.Action
@@ -92,9 +91,40 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         builder.settings["hibernate.hbm2ddl.auto"] == "create"
     }
 
-    void "it runs after the configurers that apply the settings"() {
+    void "a create that another setting overrides is left alone, without a warning"() {
+        given:
+        DataSource dataSource = Stub(DataSource)
+        def configurer = new DevelopmentSchemaConfigurer(provider(dataSource), null)
+        def jpa = new JpaConfiguration("default", context, null)
+        configurer.configure(jpa, builder("hibernate.hbm2ddl.auto": "create"))
+
+        when: "the database action of the specification is none"
+        def next = builder(
+            "jakarta.persistence.schema-generation.database.action": "none",
+            "hibernate.hbm2ddl.auto": "create")
+        configurer.configure(jpa, next)
+
+        then:
+        next.settings["hibernate.hbm2ddl.auto"] == "create"
+        next.settings["jakarta.persistence.schema-generation.database.action"] == "none"
+    }
+
+    void "the schema is created when Hibernate's database action of the unit or of a contributor is create"() {
         expect:
-        new DevelopmentSchemaConfigurer(provider(null), null).order == Ordered.LOWEST_PRECEDENCE
+        DevelopmentSchemaConfigurer.createsSchema(settings) == creates
+
+        where:
+        settings                                                                                              | creates
+        ["hibernate.hbm2ddl.auto": "create"]                                                                  | true
+        ["hibernate.hbm2ddl.auto": "update", "hibernate.hbm2ddl.auto.orm": "create"]                          | true
+        ["hibernate.hbm2ddl.auto": "create", "hibernate.hbm2ddl.auto.orm": "none"]                            | true
+        ["hibernate.hbm2ddl.auto": "create", "jakarta.persistence.schema-generation.scripts.action": "create",
+         "hibernate.hbm2ddl.auto.orm": "none", "jakarta.persistence.schema-generation.scripts.action.custom": "none"] | true
+        ["jakarta.persistence.schema-generation.database.action": "drop-and-create"]                          | true
+        ["jakarta.persistence.schema-generation.database.action": "none", "hibernate.hbm2ddl.auto": "create"] | false
+        ["hibernate.hbm2ddl.auto": "create-drop"]                                                             | false
+        ["hibernate.hbm2ddl.auto": "update"]                                                                  | false
+        [:]                                                                                                   | false
     }
 
     void "the create actions are found under every key Hibernate reads, qualified by a contributor or not"() {

@@ -194,6 +194,46 @@ class HibernateRestartReloadTest {
     }
 
     @Test
+    void createOfARegistryConfigurerOrderedLastKeepsTheRowsOnARestart() throws Exception {
+        try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
+            seededDatabase(harness, "update");
+            harness.source(SETTINGS, """
+                package example;
+
+                import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
+                import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+                import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+
+                @jakarta.inject.Singleton
+                public class Settings implements StandardServiceRegistryBuilderConfigurer {
+                    @Override
+                    public void configure(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder builder) {
+                        builder.applySetting("hibernate.hbm2ddl.auto", "create");
+                    }
+
+                    @Override
+                    public int getOrder() {
+                        return LOWEST_PRECEDENCE;
+                    }
+                }
+                """);
+            book(harness, false);
+            library(harness, false);
+            harness.start();
+            assertEquals(List.of(), invoke(harness.context(), "titles"), "the configurer's create applies on the first start");
+            invoke(harness.context(), "save", "Dune");
+
+            book(harness, true);
+            library(harness, true);
+            harness.reload();
+            assertEquals(2, harness.generation());
+
+            assertEquals(List.of("Dune:null"), invoke(harness.context(), "titles"), "the restart dropped no table");
+            ReloadTck.assertRetiredGenerationsCollected(harness);
+        }
+    }
+
+    @Test
     void createOfTheOrmContributorKeepsTheRowsOnARestart() throws Exception {
         try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
             seededDatabase(harness, "update\njpa.default.properties.hibernate.hbm2ddl.auto.orm=create");

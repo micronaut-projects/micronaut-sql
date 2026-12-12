@@ -16,7 +16,7 @@
 package io.micronaut.configuration.hibernate.jpa.dev;
 
 import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
-import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal.FinalStandardServiceRegistryBuilderConfigurer;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Any;
 import io.micronaut.context.annotation.Prototype;
@@ -28,6 +28,7 @@ import io.micronaut.jdbc.DataSourceResolver;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.SchemaToolingSettings;
 import org.hibernate.tool.schema.Action;
+import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,9 +37,11 @@ import javax.sql.DataSource;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -54,11 +57,11 @@ import java.util.TreeMap;
  * generation used instead updates the schema, which creates the missing tables and columns and drops nothing,
  * and a warning recommends {@code create-drop} or {@code update} for the {@code dev} environment.</p>
  *
- * <p>It runs last of the configurers of the registry, of the lowest precedence, on the settings they merged, those
- * of the {@code SettingsSupplier} beans included, and replaces every database action that is {@code create}: the one of
- * the persistence unit and those of a single schema contributor, such as {@code hibernate.hbm2ddl.auto.orm}, which
- * Hibernate reads before the former. A configurer of the application of the lowest precedence too may run after it,
- * and what it applies is left as it is.</p>
+ * <p>It runs after every configurer of the registry, those of the application included, just before the registry is
+ * built, on the settings they merged, those of the {@code SettingsSupplier} beans included. When Hibernate would
+ * create the schema of the persistence unit or of a single schema contributor, as {@code hibernate.hbm2ddl.auto.orm}
+ * has it do, it replaces every database action that is {@code create}; when none would, it changes nothing, so that
+ * a {@code create} that another setting overrides, as {@code none} of the specification does, is left alone.</p>
  *
  * <p>It remembers the data sources weakly and by identity, and nothing else: the pools are of the classes that
  * outlive each generation, and one the runtime closes and releases is forgotten.</p>
@@ -70,7 +73,7 @@ import java.util.TreeMap;
 @Prototype
 @DevelopmentActive
 @Requires(classes = {DataSource.class, DataSourceResolver.class})
-final class DevelopmentSchemaConfigurer implements StandardServiceRegistryBuilderConfigurer {
+final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryBuilderConfigurer {
 
     private static final Logger LOG = LoggerFactory.getLogger(DevelopmentSchemaConfigurer.class);
 
@@ -81,12 +84,35 @@ final class DevelopmentSchemaConfigurer implements StandardServiceRegistryBuilde
     private static final List<WeakReference<DataSource>> BUILT_ON = new ArrayList<>();
 
     /**
-     * The settings of the database action, as Hibernate reads them: those of the specification, which take precedence,
-     * and {@code hibernate.hbm2ddl.auto}. Each may be qualified by the name of a schema contributor.
+     * The schema contributor of the entities, which Hibernate names when no other is.
+     */
+    private static final String ORM_CONTRIBUTOR = "orm";
+
+    /**
+     * A schema contributor that no setting names, as one of the metadata may be: it has the action of the persistence
+     * unit.
+     */
+    private static final String UNNAMED_CONTRIBUTOR = " unnamed ";
+
+    /**
+     * The settings of the database action of the specification, which Hibernate reads before
+     * {@code hibernate.hbm2ddl.auto}.
      */
     private static final String[] JPA_ACTIONS = {
         SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_ACTION,
         SchemaToolingSettings.HBM2DDL_DATABASE_ACTION
+    };
+
+    /**
+     * Every setting that may be qualified by the name of a schema contributor, and so names one: those of the database
+     * action and those of the script action, which decide together what Hibernate does to the database.
+     */
+    private static final String[] CONTRIBUTOR_SETTINGS = {
+        SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_ACTION,
+        SchemaToolingSettings.HBM2DDL_DATABASE_ACTION,
+        SchemaToolingSettings.HBM2DDL_AUTO,
+        SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION,
+        SchemaToolingSettings.HBM2DDL_SCRIPTS_ACTION
     };
 
     private final BeanProvider<DataSource> dataSourceBeanProvider;
@@ -110,10 +136,11 @@ final class DevelopmentSchemaConfigurer implements StandardServiceRegistryBuilde
             // the first session factory on this data source: the schema is generated as configured
             return;
         }
-        Map<String, Object> creates = createActions(standardServiceRegistryBuilder.getSettings());
-        if (creates.isEmpty()) {
+        Map<String, Object> settings = standardServiceRegistryBuilder.getSettings();
+        if (!createsSchema(settings)) {
             return;
         }
+        Map<String, Object> creates = createActions(settings);
         LOG.warn("""
             {} drops and recreates the tables of persistence unit [{}] as each session factory starts, but development \
             mode retained its data source across this restart: the schema is updated instead, which drops no table and \
@@ -125,11 +152,26 @@ final class DevelopmentSchemaConfigurer implements StandardServiceRegistryBuilde
         }
     }
 
-    @Override
-    public int getOrder() {
-        // after the configurers that apply the settings, of the configuration and of the settings suppliers; one of
-        // the application's of this order too may run after it
-        return LOWEST_PRECEDENCE;
+    /**
+     * Whether Hibernate creates the schema, dropping it first, of a schema contributor, as Hibernate reads the settings:
+     * of the entities, of one that the settings name, or of any other, which has the action of the persistence unit.
+     *
+     * @param settings The settings of the registry
+     * @return True when the database action of one is {@code create}
+     */
+    static boolean createsSchema(Map<String, Object> settings) {
+        Set<String> contributors = new HashSet<>();
+        contributors.add(ORM_CONTRIBUTOR);
+        contributors.add(UNNAMED_CONTRIBUTOR);
+        for (String key : settings.keySet()) {
+            for (String setting : CONTRIBUTOR_SETTINGS) {
+                if (isQualifiedActionKey(key, setting)) {
+                    contributors.add(key.substring(setting.length() + 1));
+                }
+            }
+        }
+        return SchemaManagementToolCoordinator.ActionGrouping.interpret(contributors, settings).stream()
+            .anyMatch(grouping -> grouping.databaseAction() == Action.CREATE);
     }
 
     /**
@@ -224,7 +266,10 @@ final class DevelopmentSchemaConfigurer implements StandardServiceRegistryBuilde
      * @return Whether the setting is that action, of the persistence unit or qualified by a schema contributor
      */
     private static boolean isActionKey(String key, String action) {
-        return key.equals(action)
-            || key.length() > action.length() + 1 && key.startsWith(action) && key.charAt(action.length()) == '.';
+        return key.equals(action) || isQualifiedActionKey(key, action);
+    }
+
+    private static boolean isQualifiedActionKey(String key, String action) {
+        return key.length() > action.length() + 1 && key.startsWith(action) && key.charAt(action.length()) == '.';
     }
 }

@@ -17,6 +17,7 @@ package io.micronaut.configuration.hibernate.jpa.conf;
 
 import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
 import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal.FinalStandardServiceRegistryBuilderConfigurer;
 import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.supplier.StandardServiceRegistryBuilderCreator;
 import io.micronaut.configuration.hibernate.jpa.conf.sessionfactory.configure.SessionFactoryBuilderConfigurer;
 import io.micronaut.context.env.Environment;
@@ -51,20 +52,26 @@ abstract class AbstractHibernateFactory {
     private final List<SessionFactoryBuilderConfigurer> configures;
     private final StandardServiceRegistryBuilderCreator serviceRegistryBuilderSupplier;
     private final List<StandardServiceRegistryBuilderConfigurer> standardServiceRegistryBuilderConfigurers;
+    private final List<FinalStandardServiceRegistryBuilderConfigurer> finalConfigurers;
 
     AbstractHibernateFactory(Environment environment,
                              List<SessionFactoryBuilderConfigurer> configures,
                              StandardServiceRegistryBuilderCreator serviceRegistryBuilderSupplier,
-                             List<StandardServiceRegistryBuilderConfigurer> standardServiceRegistryBuilderConfigurers) {
+                             List<StandardServiceRegistryBuilderConfigurer> standardServiceRegistryBuilderConfigurers,
+                             List<FinalStandardServiceRegistryBuilderConfigurer> finalConfigurers) {
         this.environment = environment;
         this.configures = configures;
         this.serviceRegistryBuilderSupplier = serviceRegistryBuilderSupplier;
         this.standardServiceRegistryBuilderConfigurers = standardServiceRegistryBuilderConfigurers;
+        this.finalConfigurers = finalConfigurers;
     }
 
     ServiceRegistry buildHibernateStandardServiceRegistry(JpaConfiguration jpaConfiguration) {
         StandardServiceRegistryBuilder standardServiceRegistryBuilder = serviceRegistryBuilderSupplier.create(jpaConfiguration);
         for (StandardServiceRegistryBuilderConfigurer configure : standardServiceRegistryBuilderConfigurers) {
+            configure.configure(jpaConfiguration, standardServiceRegistryBuilder);
+        }
+        for (FinalStandardServiceRegistryBuilderConfigurer configure : finalConfigurers) {
             configure.configure(jpaConfiguration, standardServiceRegistryBuilder);
         }
         return standardServiceRegistryBuilder.build();
