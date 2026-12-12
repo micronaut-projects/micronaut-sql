@@ -289,6 +289,78 @@ class HibernateRestartReloadTest {
     }
 
     @Test
+    void createKeepsTheRowsOfARetainedPoolThatAJndiServiceOfTheApplicationFindsOnARestart() throws Exception {
+        try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
+            seededDatabase(harness, "create");
+            // a JNDI service of the application's, which alone finds the retained pool by its name, and a fresh data
+            // source under the specification's key on each generation, which Hibernate does not use
+            harness.source(SETTINGS, """
+                package example;
+
+                import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
+                import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+                import io.micronaut.context.ApplicationContext;
+                import io.micronaut.jdbc.DataSourceResolver;
+                import javax.naming.event.NamespaceChangeListener;
+                import javax.sql.DataSource;
+                import org.h2.jdbcx.JdbcDataSource;
+                import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+                import org.hibernate.engine.jndi.spi.JndiService;
+
+                @jakarta.inject.Singleton
+                public class Settings implements StandardServiceRegistryBuilderConfigurer {
+                    private final DataSource dataSource;
+
+                    public Settings(DataSource dataSource, ApplicationContext context) {
+                        // the pool, which the contextual data source wraps
+                        this.dataSource = context.findBean(DataSourceResolver.class).orElse(DataSourceResolver.DEFAULT).resolve(dataSource);
+                    }
+
+                    @Override
+                    public void configure(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder builder) {
+                        builder.addService(JndiService.class, new JndiService() {
+                            @Override
+                            public Object locate(String name) {
+                                return "jdbc/application".equals(name) ? dataSource : null;
+                            }
+
+                            @Override
+                            public void bind(String name, Object value) {
+                                throw new UnsupportedOperationException();
+                            }
+
+                            @Override
+                            public void unbind(String name) {
+                                throw new UnsupportedOperationException();
+                            }
+
+                            @Override
+                            public void addListener(String name, NamespaceChangeListener listener) {
+                                throw new UnsupportedOperationException();
+                            }
+                        });
+                        builder.applySetting("hibernate.connection.datasource", "jdbc/application");
+                        builder.applySetting("jakarta.persistence.nonJtaDataSource", new JdbcDataSource());
+                    }
+                }
+                """);
+            book(harness, false);
+            library(harness, false);
+            harness.start();
+            assertEquals(List.of(), invoke(harness.context(), "titles"), "create applies on the first start");
+            invoke(harness.context(), "save", "Dune");
+
+            book(harness, true);
+            library(harness, true);
+            harness.reload();
+            assertEquals(2, harness.generation());
+
+            assertEquals(List.of("Dune:null"), invoke(harness.context(), "titles"), "the restart dropped no table");
+            ReloadTck.assertRetiredGenerationsCollected(harness);
+        }
+    }
+
+    @Test
     void createOfTheOrmContributorKeepsTheRowsOnARestart() throws Exception {
         try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
             seededDatabase(harness, "update\njpa.default.properties.hibernate.hbm2ddl.auto.orm=create");

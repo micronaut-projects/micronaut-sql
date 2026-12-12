@@ -104,12 +104,13 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         next.settings["hibernate.hbm2ddl.auto"] == "update"
     }
 
-    void "a data source looked up in JNDI is the pool bound to the name, which Hibernate reads before another"() {
+    void "a data source named in JNDI is the same when its name or the pool the default lookup finds was seen"() {
         given:
         DataSource retained = Stub(DataSource)
         DataSource fresh = Stub(DataSource)
-        DataSource rebound = Stub(DataSource)
         SpecJndi.BOUND.put("jdbc/retained", retained)
+        SpecJndi.BOUND.put("jdbc/alias", retained)
+        SpecJndi.BOUND.put("jdbc/fresh", fresh)
         def configurer = new DevelopmentSchemaConfigurer(provider(Stub(DataSource)), null)
         def jpa = new JpaConfiguration("default", context, null)
 
@@ -117,56 +118,89 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         def first = jndiBuilder("jdbc/retained")
         configurer.configure(jpa, first)
 
-        then: "Hibernate is given the pool looked up, which a provider may create on each lookup"
+        then: "the name is left for the JNDI service Hibernate uses"
         first.settings["hibernate.hbm2ddl.auto"] == "create"
-        first.settings["hibernate.connection.datasource"].is(retained)
+        first.settings["hibernate.connection.datasource"] == "jdbc/retained"
 
         when: "the next on the same name, with a fresh pool under the key of the specification"
-        def next = jndiBuilder("jdbc/retained", "jakarta.persistence.nonJtaDataSource": fresh)
+        def next = jndiBuilder("jdbc/retained", "jakarta.persistence.nonJtaDataSource": Stub(DataSource))
         configurer.configure(jpa, next)
 
         then: "the named pool is the one Hibernate uses, and it was built on"
         next.settings["hibernate.hbm2ddl.auto"] == "update"
 
-        when: "the name is bound to a fresh pool"
-        SpecJndi.BOUND.put("jdbc/retained", rebound)
-        def fresher = jndiBuilder("jdbc/retained")
-        configurer.configure(jpa, fresher)
+        when: "another name bound to the same pool"
+        def alias = jndiBuilder("jdbc/alias")
+        configurer.configure(jpa, alias)
+
+        then:
+        alias.settings["hibernate.hbm2ddl.auto"] == "update"
+
+        when: "a name the default JNDI service cannot find, as one an application's JNDI service finds"
+        def custom = jndiBuilder("jdbc/custom")
+        configurer.configure(jpa, custom)
+        def customAgain = jndiBuilder("jdbc/custom")
+        configurer.configure(jpa, customAgain)
+
+        then: "it is the same data source on the next session factory"
+        custom.settings["hibernate.hbm2ddl.auto"] == "create"
+        customAgain.settings["hibernate.hbm2ddl.auto"] == "update"
+
+        when: "a name never seen, bound to a pool never seen"
+        def other = jndiBuilder("jdbc/fresh")
+        configurer.configure(jpa, other)
 
         then: "its schema is generated as configured"
-        fresher.settings["hibernate.hbm2ddl.auto"] == "create"
+        other.settings["hibernate.hbm2ddl.auto"] == "create"
 
-        when: "a name bound to nothing, which Hibernate fails on"
-        def unbound = jndiBuilder("jdbc/unbound")
-        configurer.configure(jpa, unbound)
+        when: "a name seen, of another persistence unit"
+        def otherUnit = jndiBuilder("jdbc/custom")
+        configurer.configure(new JpaConfiguration("other", context, null), otherUnit)
 
-        then: "is left as configured"
-        unbound.settings["hibernate.hbm2ddl.auto"] == "create"
-        unbound.settings["hibernate.connection.datasource"] == "jdbc/unbound"
+        then: "it names another data source"
+        otherUnit.settings["hibernate.hbm2ddl.auto"] == "create"
+
+        when: "a name seen, in another JNDI context"
+        def otherContext = jndiBuilder("jdbc/custom", "hibernate.jndi.java.naming.security.principal": "other")
+        configurer.configure(jpa, otherContext)
+
+        then:
+        otherContext.settings["hibernate.hbm2ddl.auto"] == "create"
 
         cleanup:
         SpecJndi.BOUND.clear()
     }
 
     void "a name is looked up when the builder has a bootstrap registry of another kind"() {
-        given:
+        given: "a session factory built on a pool"
         DataSource retained = Stub(DataSource)
-        SpecJndi.BOUND.put("jdbc/custom", retained)
-        def configurer = new DevelopmentSchemaConfigurer(provider(Stub(DataSource)), null)
+        SpecJndi.BOUND.put("jdbc/bootstrap", retained)
+        def configurer = new DevelopmentSchemaConfigurer(provider(retained), null)
         def jpa = new JpaConfiguration("default", context, null)
-        BootstrapServiceRegistry custom = Stub(BootstrapServiceRegistry)
+        configurer.configure(jpa, builder("hibernate.hbm2ddl.auto": "create"))
 
-        when:
-        def builder = new StandardServiceRegistryBuilder(custom)
+        when: "the next names it in JNDI, with a bootstrap registry of the application's"
+        def builder = new StandardServiceRegistryBuilder(Stub(BootstrapServiceRegistry))
+        builder.applySetting("hibernate.hbm2ddl.auto", "create")
         builder.applySetting("hibernate.jndi.class", SpecJndi.name)
-        builder.applySetting("hibernate.connection.datasource", "jdbc/custom")
+        builder.applySetting("hibernate.connection.datasource", "jdbc/bootstrap")
         configurer.configure(jpa, builder)
 
-        then:
-        builder.settings["hibernate.connection.datasource"].is(retained)
+        then: "the pool found is the one built on"
+        builder.settings["hibernate.hbm2ddl.auto"] == "update"
 
         cleanup:
         SpecJndi.BOUND.clear()
+    }
+
+    void "a JNDI name is identified with its persistence unit and every JNDI setting, unambiguously and without them"() {
+        expect:
+        DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.a": "x, hibernate.jndi.b=y"], "jdbc/ds") !=
+            DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.a": "x", "hibernate.jndi.b": "y"], "jdbc/ds")
+        DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.class": "A", "hibernate.show_sql": "true"], "jdbc/ds") ==
+            DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.class": "A"], "jdbc/ds")
+        DevelopmentSchemaConfigurer.nameIdentity("a", [:], "b/c") != DevelopmentSchemaConfigurer.nameIdentity("a/b", [:], "c")
+        !DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.java.naming.security.credentials": "secret"], "jdbc/ds").contains("secret")
     }
 
     private static StandardServiceRegistryBuilder jndiBuilder(Map<String, Object> more = [:], String name) {
