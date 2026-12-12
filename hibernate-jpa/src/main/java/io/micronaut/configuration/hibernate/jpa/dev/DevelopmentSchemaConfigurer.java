@@ -26,6 +26,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.jdbc.DataSourceResolver;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.SchemaToolingSettings;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
@@ -115,6 +116,17 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
         SchemaToolingSettings.HBM2DDL_SCRIPTS_ACTION
     };
 
+    /**
+     * The settings that give Hibernate its data source, the one its connection provider reads first.
+     */
+    private static final String[] DATA_SOURCE_SETTINGS = {
+        JdbcSettings.DATASOURCE,
+        JdbcSettings.JAKARTA_NON_JTA_DATASOURCE,
+        JdbcSettings.JPA_NON_JTA_DATASOURCE,
+        JdbcSettings.JAKARTA_JTA_DATASOURCE,
+        JdbcSettings.JPA_JTA_DATASOURCE
+    };
+
     private final BeanProvider<DataSource> dataSourceBeanProvider;
     private final @Nullable DataSourceResolver dataSourceResolver;
 
@@ -125,7 +137,8 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
 
     @Override
     public void configure(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder standardServiceRegistryBuilder) {
-        DataSource dataSource = dataSourceBeanProvider.find(Qualifiers.byName(jpaConfiguration.getName())).orElse(null);
+        Map<String, Object> settings = standardServiceRegistryBuilder.getSettings();
+        DataSource dataSource = dataSource(jpaConfiguration, settings);
         if (dataSource == null) {
             return;
         }
@@ -136,20 +149,36 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
             // the first session factory on this data source: the schema is generated as configured
             return;
         }
-        Map<String, Object> settings = standardServiceRegistryBuilder.getSettings();
         if (!createsSchema(settings)) {
             return;
         }
         Map<String, Object> creates = createActions(settings);
         LOG.warn("""
-            {} drops and recreates the tables of persistence unit [{}] as each session factory starts, but development \
-            mode retained its data source across this restart: the schema is updated instead, which drops no table and \
-            keeps the rows. To choose, {}""",
+            {} would drop and recreate the tables of persistence unit [{}] as each session factory starts, but \
+            development mode retained its data source across this restart: each of these settings is update instead, \
+            which drops no table and keeps the rows. To choose, {}""",
             creates, jpaConfiguration.getName(), remedy(jpaConfiguration, creates.keySet()));
         for (String key : creates.keySet()) {
             // Hibernate reads its own action names under the keys of the specification too
             standardServiceRegistryBuilder.applySetting(key, Action.UPDATE.getExternalHbm2ddlName());
         }
+    }
+
+    /**
+     * The data source the session factory is built on: the one of the settings, as an application's configurer may
+     * replace it, or the bean of the persistence unit's name.
+     *
+     * @param jpaConfiguration The configuration of the persistence unit
+     * @param settings The settings of the registry
+     * @return The data source, or null when there is none
+     */
+    private @Nullable DataSource dataSource(JpaConfiguration jpaConfiguration, Map<String, Object> settings) {
+        for (String key : DATA_SOURCE_SETTINGS) {
+            if (settings.get(key) instanceof DataSource dataSource) {
+                return dataSource;
+            }
+        }
+        return dataSourceBeanProvider.find(Qualifiers.byName(jpaConfiguration.getName())).orElse(null);
     }
 
     /**

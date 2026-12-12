@@ -77,6 +77,32 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         next.settings["hibernate.hbm2ddl.auto"] == "update"
     }
 
+    void "the data source is the one of the settings, which a configurer may replace with a fresh pool"() {
+        given:
+        DataSource retained = Stub(DataSource)
+        DataSource fresh = Stub(DataSource)
+        def configurer = new DevelopmentSchemaConfigurer(provider(retained), null)
+        def jpa = new JpaConfiguration("default", context, null)
+        configurer.configure(jpa, builder("hibernate.hbm2ddl.auto": "create", "jakarta.persistence.nonJtaDataSource": retained))
+
+        when: "the next session factory is built on a fresh pool that a configurer set"
+        def swapped = builder(
+            "hibernate.hbm2ddl.auto": "create",
+            "jakarta.persistence.nonJtaDataSource": retained,
+            "hibernate.connection.datasource": fresh)
+        configurer.configure(jpa, swapped)
+
+        then: "its schema is generated as configured"
+        swapped.settings["hibernate.hbm2ddl.auto"] == "create"
+
+        when: "and the next on the retained pool of the bean"
+        def next = builder("hibernate.hbm2ddl.auto": "create")
+        configurer.configure(jpa, next)
+
+        then:
+        next.settings["hibernate.hbm2ddl.auto"] == "update"
+    }
+
     void "a persistence unit without a data source is left as configured"() {
         given:
         def configurer = new DevelopmentSchemaConfigurer(provider(null), null)
