@@ -28,14 +28,17 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
 import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +61,8 @@ class HibernateRestartReloadTest {
     private static final String BOOK = "example.Book";
     private static final String LIBRARY = "example.Library";
     private static final String SHELF = "example.Shelf";
-    private static final String SUPPLIER = "io.micronaut.configuration.hibernate.jpa.dev.DevelopmentSchemaSettingsSupplier";
+    private static final String SETTINGS = "example.Settings";
+    private static final String CONFIGURER = "io.micronaut.configuration.hibernate.jpa.dev.DevelopmentSchemaConfigurer";
 
     @TempDir
     Path project;
@@ -137,15 +141,16 @@ class HibernateRestartReloadTest {
     @Test
     void createUpdatesTheSchemaOfTheRetainedPoolOnARestartAndWarns() throws Exception {
         ListAppender<ILoggingEvent> warnings = new ListAppender<>();
-        Logger logger = (Logger) LoggerFactory.getLogger(SUPPLIER);
+        Logger logger = (Logger) LoggerFactory.getLogger(CONFIGURER);
         warnings.start();
         logger.addAppender(warnings);
         try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
-            database(harness, "create");
+            seededDatabase(harness, "create");
             book(harness, false);
             library(harness, false);
             harness.start();
             HikariDataSource pool = pool(harness.context());
+            assertEquals(List.of(), invoke(harness.context(), "titles"), "the first session factory created the schema, without the seeded row");
             invoke(harness.context(), "save", "Dune");
             assertEquals(List.of(), warnings.list, "the first session factory generates the schema as configured");
 
@@ -160,21 +165,104 @@ class HibernateRestartReloadTest {
             assertEquals(1, warnings.list.size());
             ILoggingEvent warning = warnings.list.get(0);
             assertEquals(Level.WARN, warning.getLevel());
-            assertTrue(warning.getFormattedMessage().contains("jpa.default.properties.hibernate.hbm2ddl.auto=create-drop"), warning.getFormattedMessage());
+            assertTrue(warning.getFormattedMessage().contains("set jpa.default.properties.hibernate.hbm2ddl.auto to create-drop"), warning.getFormattedMessage());
             ReloadTck.assertRetiredGenerationsCollected(harness);
         } finally {
             logger.detachAppender(warnings);
         }
     }
 
-    private static void database(ReloadHarness harness, String schemaGeneration) {
-        String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";LOCK_TIMEOUT=10000";
+    @Test
+    void createOfASettingsSupplierKeepsTheRowsOnARestart() throws Exception {
+        try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
+            seededDatabase(harness, null);
+            settings(harness, "hibernate.hbm2ddl.auto", "create");
+            book(harness, false);
+            library(harness, false);
+            harness.start();
+            assertEquals(List.of(), invoke(harness.context(), "titles"), "the settings supplier's create applies on the first start");
+            invoke(harness.context(), "save", "Dune");
+
+            book(harness, true);
+            library(harness, true);
+            harness.reload();
+            assertEquals(2, harness.generation());
+
+            assertEquals(List.of("Dune:null"), invoke(harness.context(), "titles"), "the restart dropped no table");
+            ReloadTck.assertRetiredGenerationsCollected(harness);
+        }
+    }
+
+    @Test
+    void createOfTheOrmContributorKeepsTheRowsOnARestart() throws Exception {
+        try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
+            seededDatabase(harness, "update\njpa.default.properties.hibernate.hbm2ddl.auto.orm=create");
+            book(harness, false);
+            library(harness, false);
+            harness.start();
+            assertEquals(List.of(), invoke(harness.context(), "titles"), "the create of the orm contributor applies on the first start");
+            invoke(harness.context(), "save", "Dune");
+
+            book(harness, true);
+            library(harness, true);
+            harness.reload();
+            assertEquals(2, harness.generation());
+
+            assertEquals(List.of("Dune:null"), invoke(harness.context(), "titles"), "the restart dropped no table");
+            ReloadTck.assertRetiredGenerationsCollected(harness);
+        }
+    }
+
+    private static void database(ReloadHarness harness, @Nullable String schemaGeneration) {
+        database(harness, schemaGeneration, "");
+    }
+
+    /**
+     * Configures an in-memory database, with a row written before the application starts, which a schema the
+     * application creates drops, and the schema generation of the dev environment, if any.
+     */
+    private static void seededDatabase(ReloadHarness harness, @Nullable String schemaGeneration) throws SQLException {
+        // the database outlives the connection that seeds it
+        String url = database(harness, schemaGeneration, ";DB_CLOSE_DELAY=-1");
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("create table Book (id bigint not null primary key, title varchar(255))");
+            statement.execute("insert into Book (id, title) values (1000, 'Seeded')");
+        }
+    }
+
+    private static String database(ReloadHarness harness, @Nullable String schemaGeneration, String options) {
+        String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";LOCK_TIMEOUT=10000" + options;
         harness.property("datasources.default.url", url);
         harness.property("datasources.default.username", "sa");
         harness.property("datasources.default.password", "");
         harness.property("datasources.default.driver-class-name", "org.h2.Driver");
-        // as an application sets it for development: the dev environment is active under the development runtime
-        harness.resource("application-dev.properties", "jpa.default.properties.hibernate.hbm2ddl.auto=" + schemaGeneration + "\n");
+        if (schemaGeneration != null) {
+            // as an application sets it for development: the dev environment is active under the development runtime
+            harness.resource("application-dev.properties", "jpa.default.properties.hibernate.hbm2ddl.auto=" + schemaGeneration + "\n");
+        }
+        return url;
+    }
+
+    /**
+     * A settings supplier of the application, which sets the schema generation.
+     */
+    private static void settings(ReloadHarness harness, String key, String value) {
+        harness.source(SETTINGS, """
+            package example;
+
+            import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
+            import io.micronaut.configuration.hibernate.jpa.conf.settings.SettingsSupplier;
+            import java.util.Map;
+
+            @jakarta.inject.Singleton
+            public class Settings implements SettingsSupplier {
+                @Override
+                public Map<String, Object> supply(JpaConfiguration jpaConfiguration) {
+                    return Map.of("%s", "%s");
+                }
+            }
+            """.formatted(key, value));
     }
 
     private static void book(ReloadHarness harness, boolean withPages) {

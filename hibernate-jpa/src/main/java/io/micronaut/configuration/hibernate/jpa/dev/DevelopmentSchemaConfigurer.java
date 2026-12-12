@@ -1,0 +1,230 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.configuration.hibernate.jpa.dev;
+
+import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
+import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+import io.micronaut.context.BeanProvider;
+import io.micronaut.context.annotation.Any;
+import io.micronaut.context.annotation.Prototype;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.env.DevelopmentActive;
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.inject.qualifiers.Qualifiers;
+import io.micronaut.jdbc.DataSourceResolver;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.SchemaToolingSettings;
+import org.hibernate.tool.schema.Action;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import javax.sql.DataSource;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Keeps Hibernate's {@code create} schema generation from dropping the tables of a data source that a development
+ * restart retained. It exists only in development mode, so nothing of it is on the path of a production session
+ * factory.
+ *
+ * <p>The connection pools are retained across a development restart, and with them an in-memory database, while
+ * each generation builds a session factory of its own. {@code create}, the {@code drop-and-create} of the
+ * Jakarta Persistence specification, drops the tables and creates them again as each session factory starts, so
+ * each restart would silently delete the rows. The first session factory built on a data source generates the
+ * schema as configured, as the application does when it starts; one built on a data source that an earlier
+ * generation used instead updates the schema, which creates the missing tables and columns and drops nothing,
+ * and a warning recommends {@code create-drop} or {@code update} for the {@code dev} environment.</p>
+ *
+ * <p>It runs last of the configurers of the registry, of the lowest precedence, on the settings they merged, those
+ * of the {@code SettingsSupplier} beans included, and replaces every database action that is {@code create}: the one of
+ * the persistence unit and those of a single schema contributor, such as {@code hibernate.hbm2ddl.auto.orm}, which
+ * Hibernate reads before the former. A configurer of the application of the lowest precedence too may run after it,
+ * and what it applies is left as it is.</p>
+ *
+ * <p>It remembers the data sources weakly and by identity, and nothing else: the pools are of the classes that
+ * outlive each generation, and one the runtime closes and releases is forgotten.</p>
+ *
+ * @author graemerocher
+ * @since 7.3.0
+ */
+@Internal
+@Prototype
+@DevelopmentActive
+@Requires(classes = {DataSource.class, DataSourceResolver.class})
+final class DevelopmentSchemaConfigurer implements StandardServiceRegistryBuilderConfigurer {
+
+    private static final Logger LOG = LoggerFactory.getLogger(DevelopmentSchemaConfigurer.class);
+
+    /**
+     * The data sources that a session factory of this process was built on. A development runtime runs one
+     * application per process, so a data source seen again is one a restart retained.
+     */
+    private static final List<WeakReference<DataSource>> BUILT_ON = new ArrayList<>();
+
+    /**
+     * The settings of the database action, as Hibernate reads them: those of the specification, which take precedence,
+     * and {@code hibernate.hbm2ddl.auto}. Each may be qualified by the name of a schema contributor.
+     */
+    private static final String[] JPA_ACTIONS = {
+        SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_ACTION,
+        SchemaToolingSettings.HBM2DDL_DATABASE_ACTION
+    };
+
+    private final BeanProvider<DataSource> dataSourceBeanProvider;
+    private final @Nullable DataSourceResolver dataSourceResolver;
+
+    DevelopmentSchemaConfigurer(@Any BeanProvider<DataSource> dataSourceBeanProvider, @Nullable DataSourceResolver dataSourceResolver) {
+        this.dataSourceBeanProvider = dataSourceBeanProvider;
+        this.dataSourceResolver = dataSourceResolver;
+    }
+
+    @Override
+    public void configure(JpaConfiguration jpaConfiguration, StandardServiceRegistryBuilder standardServiceRegistryBuilder) {
+        DataSource dataSource = dataSourceBeanProvider.find(Qualifiers.byName(jpaConfiguration.getName())).orElse(null);
+        if (dataSource == null) {
+            return;
+        }
+        if (dataSourceResolver != null) {
+            dataSource = dataSourceResolver.resolve(dataSource);
+        }
+        if (remember(dataSource)) {
+            // the first session factory on this data source: the schema is generated as configured
+            return;
+        }
+        Map<String, Object> creates = createActions(standardServiceRegistryBuilder.getSettings());
+        if (creates.isEmpty()) {
+            return;
+        }
+        LOG.warn("""
+            {} drops and recreates the tables of persistence unit [{}] as each session factory starts, but development \
+            mode retained its data source across this restart: the schema is updated instead, which drops no table and \
+            keeps the rows. To choose, {}""",
+            creates, jpaConfiguration.getName(), remedy(jpaConfiguration, creates.keySet()));
+        for (String key : creates.keySet()) {
+            // Hibernate reads its own action names under the keys of the specification too
+            standardServiceRegistryBuilder.applySetting(key, Action.UPDATE.getExternalHbm2ddlName());
+        }
+    }
+
+    @Override
+    public int getOrder() {
+        // after the configurers that apply the settings, of the configuration and of the settings suppliers; one of
+        // the application's of this order too may run after it
+        return LOWEST_PRECEDENCE;
+    }
+
+    /**
+     * What to change to choose the schema generation: each setting of the configuration that is {@code create}, in
+     * {@code application-dev.properties}, and the code of the application that sets the others.
+     *
+     * @param jpaConfiguration The configuration of the persistence unit
+     * @param keys The settings that are {@code create}
+     * @return The advice
+     */
+    static String remedy(JpaConfiguration jpaConfiguration, Collection<String> keys) {
+        Map<String, Object> configured = jpaConfiguration.getProperties();
+        List<String> properties = new ArrayList<>();
+        List<String> others = new ArrayList<>();
+        for (String key : keys) {
+            if (configured.get(key) != null && isCreate(key, configured.get(key))) {
+                properties.add("jpa." + jpaConfiguration.getName() + ".properties." + key);
+            } else {
+                others.add(key);
+            }
+        }
+        StringBuilder remedy = new StringBuilder();
+        if (!properties.isEmpty()) {
+            remedy.append("set ").append(String.join(", ", properties))
+                .append(" to create-drop (fresh tables on each restart) or update in application-dev.properties");
+        }
+        if (!others.isEmpty()) {
+            if (!remedy.isEmpty()) {
+                remedy.append(", and ");
+            }
+            remedy.append("change the SettingsSupplier or registry configurer of the application that sets ")
+                .append(String.join(", ", others)).append(" to create-drop or update in development");
+        }
+        return remedy.append('.').toString();
+    }
+
+    /**
+     * Remembers a data source, by identity: a pool need not define equality, and one that does may equal another.
+     *
+     * @param dataSource The data source
+     * @return True when no session factory of this process was built on it before
+     */
+    @SuppressWarnings("ReferenceEquality") // a data source is the same pool by identity
+    private static boolean remember(DataSource dataSource) {
+        synchronized (BUILT_ON) {
+            boolean seen = false;
+            for (Iterator<WeakReference<DataSource>> i = BUILT_ON.iterator(); i.hasNext(); ) {
+                DataSource remembered = i.next().get();
+                if (remembered == null) {
+                    i.remove();
+                } else if (remembered == dataSource) {
+                    seen = true;
+                }
+            }
+            if (!seen) {
+                BUILT_ON.add(new WeakReference<>(dataSource));
+            }
+            return !seen;
+        }
+    }
+
+    /**
+     * The settings that have Hibernate drop and recreate the schema on the database as the session factory starts:
+     * every database action that is {@code create}, of the persistence unit or of one schema contributor. Replacing
+     * them all leaves none that is {@code create}, whichever of them Hibernate reads.
+     *
+     * @param settings The settings of the registry
+     * @return The settings that are {@code create}, by key, in the order of their keys
+     */
+    static Map<String, Object> createActions(Map<String, Object> settings) {
+        Map<String, Object> creates = new TreeMap<>();
+        settings.forEach((key, value) -> {
+            if (value != null && isCreate(key, value)) {
+                creates.put(key, value);
+            }
+        });
+        return creates;
+    }
+
+    private static boolean isCreate(String key, Object value) {
+        for (String action : JPA_ACTIONS) {
+            if (isActionKey(key, action)) {
+                return Action.interpretJpaSetting(value) == Action.CREATE;
+            }
+        }
+        return isActionKey(key, SchemaToolingSettings.HBM2DDL_AUTO) && Action.interpretHbm2ddlSetting(value) == Action.CREATE;
+    }
+
+    /**
+     * @param key The key of a setting
+     * @param action The key of a database action
+     * @return Whether the setting is that action, of the persistence unit or qualified by a schema contributor
+     */
+    private static boolean isActionKey(String key, String action) {
+        return key.equals(action)
+            || key.length() > action.length() + 1 && key.startsWith(action) && key.charAt(action.length()) == '.';
+    }
+}
