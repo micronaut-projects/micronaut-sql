@@ -29,6 +29,10 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.SchemaToolingSettings;
 import org.hibernate.engine.jndi.internal.JndiServiceInitiator;
+import org.hibernate.service.Service;
+import org.hibernate.service.ServiceRegistry;
+import org.hibernate.service.spi.ServiceBinding;
+import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.jspecify.annotations.Nullable;
@@ -186,7 +190,7 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
                 return dataSource;
             }
             if (value instanceof String name && !name.isBlank()) {
-                DataSource dataSource = lookup(name, settings);
+                DataSource dataSource = lookup(name, builder);
                 if (dataSource != null) {
                     builder.applySetting(key, dataSource);
                 }
@@ -257,13 +261,18 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
      * a fresh pool at any time.
      *
      * @param name The JNDI name, as Hibernate looks it up
-     * @param settings The settings of the registry
+     * @param builder The builder of the registry
      * @return The data source bound to the name, or null when there is none, which Hibernate fails on too
      */
-    private static @Nullable DataSource lookup(String name, Map<String, Object> settings) {
+    private static @Nullable DataSource lookup(String name, StandardServiceRegistryBuilder builder) {
+        // the JNDI service ignores the registry it is given, but needs one: the builder's own, or one that does nothing
+        // when an application gave the builder a bootstrap registry of its own kind
+        ServiceRegistryImplementor registry = builder.getBootstrapServiceRegistry() instanceof ServiceRegistryImplementor own
+            ? own
+            : new UnusedServiceRegistry();
         try {
-            // the service Hibernate builds from the same settings, without the registry
-            Object located = JndiServiceInitiator.INSTANCE.initiateService(settings, null).locate(name);
+            // the service Hibernate builds from the same settings
+            Object located = JndiServiceInitiator.INSTANCE.initiateService(builder.getSettings(), registry).locate(name);
             return located instanceof DataSource dataSource ? dataSource : null;
         } catch (RuntimeException e) {
             LOG.debug("Cannot look up the data source [{}] in JNDI", name, e);
@@ -334,5 +343,56 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
 
     private static boolean isQualifiedActionKey(String key, String action) {
         return key.length() > action.length() + 1 && key.startsWith(action) && key.charAt(action.length()) == '.';
+    }
+
+    /**
+     * A registry that serves nothing, for the JNDI service, which does not use the one it is given.
+     */
+    private static final class UnusedServiceRegistry implements ServiceRegistryImplementor {
+
+        @Override
+        public @Nullable ServiceRegistry getParentServiceRegistry() {
+            return null;
+        }
+
+        @Override
+        public <R extends Service> @Nullable R getService(Class<R> serviceRole) {
+            return null;
+        }
+
+        @Override
+        public <R extends Service> @Nullable ServiceBinding<R> locateServiceBinding(Class<R> serviceRole) {
+            return null;
+        }
+
+        @Override
+        public void close() {
+            // nothing to release
+        }
+
+        @Override
+        public boolean isActive() {
+            return true;
+        }
+
+        @Override
+        public void destroy() {
+            // nothing to release
+        }
+
+        @Override
+        public void registerChild(ServiceRegistryImplementor child) {
+            // no child is kept
+        }
+
+        @Override
+        public void deRegisterChild(ServiceRegistryImplementor child) {
+            // no child is kept
+        }
+
+        @Override
+        public <T extends Service> @Nullable T fromRegistryOrChildren(Class<T> serviceRole) {
+            return null;
+        }
     }
 }

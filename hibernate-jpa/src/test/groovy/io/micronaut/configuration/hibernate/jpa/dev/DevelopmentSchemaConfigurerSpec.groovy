@@ -4,6 +4,7 @@ import io.micronaut.configuration.hibernate.jpa.JpaConfiguration
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.BeanProvider
 import io.micronaut.jdbc.DataSourceResolver
+import org.hibernate.boot.registry.BootstrapServiceRegistry
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder
 import org.hibernate.tool.schema.Action
 import spock.lang.AutoCleanup
@@ -142,6 +143,27 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         then: "is left as configured"
         unbound.settings["hibernate.hbm2ddl.auto"] == "create"
         unbound.settings["hibernate.connection.datasource"] == "jdbc/unbound"
+
+        cleanup:
+        SpecJndi.BOUND.clear()
+    }
+
+    void "a name is looked up when the builder has a bootstrap registry of another kind"() {
+        given:
+        DataSource retained = Stub(DataSource)
+        SpecJndi.BOUND.put("jdbc/custom", retained)
+        def configurer = new DevelopmentSchemaConfigurer(provider(Stub(DataSource)), null)
+        def jpa = new JpaConfiguration("default", context, null)
+        BootstrapServiceRegistry custom = Stub(BootstrapServiceRegistry)
+
+        when:
+        def builder = new StandardServiceRegistryBuilder(custom)
+        builder.applySetting("hibernate.jndi.class", SpecJndi.name)
+        builder.applySetting("hibernate.connection.datasource", "jdbc/custom")
+        configurer.configure(jpa, builder)
+
+        then:
+        builder.settings["hibernate.connection.datasource"].is(retained)
 
         cleanup:
         SpecJndi.BOUND.clear()
