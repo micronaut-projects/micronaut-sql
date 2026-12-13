@@ -153,19 +153,19 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
         then: "its schema is generated as configured"
         other.settings["hibernate.hbm2ddl.auto"] == "create"
 
+        when: "a name seen, with other JNDI settings, which may find the same pool"
+        def otherContext = jndiBuilder("jdbc/custom", "hibernate.jndi.java.naming.security.principal": "other")
+        configurer.configure(jpa, otherContext)
+
+        then: "it is taken to be the same data source, so that its rows are kept"
+        otherContext.settings["hibernate.hbm2ddl.auto"] == "update"
+
         when: "a name seen, of another persistence unit"
         def otherUnit = jndiBuilder("jdbc/custom")
         configurer.configure(new JpaConfiguration("other", context, null), otherUnit)
 
-        then: "it names another data source"
-        otherUnit.settings["hibernate.hbm2ddl.auto"] == "create"
-
-        when: "a name seen, in another JNDI context"
-        def otherContext = jndiBuilder("jdbc/custom", "hibernate.jndi.java.naming.security.principal": "other")
-        configurer.configure(jpa, otherContext)
-
         then:
-        otherContext.settings["hibernate.hbm2ddl.auto"] == "create"
+        otherUnit.settings["hibernate.hbm2ddl.auto"] == "update"
 
         cleanup:
         SpecJndi.BOUND.clear()
@@ -191,16 +191,6 @@ class DevelopmentSchemaConfigurerSpec extends Specification {
 
         cleanup:
         SpecJndi.BOUND.clear()
-    }
-
-    void "a JNDI name is identified with its persistence unit and every JNDI setting, unambiguously and without them"() {
-        expect:
-        DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.a": "x, hibernate.jndi.b=y"], "jdbc/ds") !=
-            DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.a": "x", "hibernate.jndi.b": "y"], "jdbc/ds")
-        DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.class": "A", "hibernate.show_sql": "true"], "jdbc/ds") ==
-            DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.class": "A"], "jdbc/ds")
-        DevelopmentSchemaConfigurer.nameIdentity("a", [:], "b/c") != DevelopmentSchemaConfigurer.nameIdentity("a/b", [:], "c")
-        !DevelopmentSchemaConfigurer.nameIdentity("default", ["hibernate.jndi.java.naming.security.credentials": "secret"], "jdbc/ds").contains("secret")
     }
 
     private static StandardServiceRegistryBuilder jndiBuilder(Map<String, Object> more = [:], String name) {

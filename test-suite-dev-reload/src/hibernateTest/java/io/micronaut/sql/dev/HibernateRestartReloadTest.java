@@ -289,12 +289,12 @@ class HibernateRestartReloadTest {
     }
 
     @Test
-    void createKeepsTheRowsOfARetainedPoolThatAJndiServiceOfTheApplicationFindsOnARestart() throws Exception {
+    void createKeepsTheRowsOfARetainedPoolThatAJndiServiceOfTheApplicationFindsOnARestartWithOtherJndiSettings() throws Exception {
         try (ReloadHarness harness = ReloadHarness.inDirectory(project)) {
             seededDatabase(harness, "create");
             // a JNDI service of the application's, which alone finds the retained pool by its name, and a fresh data
             // source under the specification's key on each generation, which Hibernate does not use
-            harness.source(SETTINGS, """
+            String settings = """
                 package example;
 
                 import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
@@ -340,16 +340,20 @@ class HibernateRestartReloadTest {
                             }
                         });
                         builder.applySetting("hibernate.connection.datasource", "jdbc/application");
+                        builder.applySetting("hibernate.jndi.java.naming.security.principal", "%s");
                         builder.applySetting("jakarta.persistence.nonJtaDataSource", new JdbcDataSource());
                     }
                 }
-                """);
+                """;
+            harness.source(SETTINGS, settings.formatted("first"));
             book(harness, false);
             library(harness, false);
             harness.start();
             assertEquals(List.of(), invoke(harness.context(), "titles"), "create applies on the first start");
             invoke(harness.context(), "save", "Dune");
 
+            // a JNDI setting that changes, with which the application's service finds the same pool
+            harness.source(SETTINGS, settings.formatted("second"));
             book(harness, true);
             library(harness, true);
             harness.reload();

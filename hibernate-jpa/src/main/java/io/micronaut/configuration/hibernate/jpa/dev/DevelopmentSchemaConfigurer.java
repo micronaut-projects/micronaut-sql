@@ -26,7 +26,6 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.jdbc.DataSourceResolver;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.hibernate.cfg.EnvironmentSettings;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.SchemaToolingSettings;
 import org.hibernate.engine.jndi.internal.JndiServiceInitiator;
@@ -42,14 +41,9 @@ import org.slf4j.LoggerFactory;
 
 import javax.sql.DataSource;
 import java.lang.ref.WeakReference;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -77,10 +71,11 @@ import java.util.TreeMap;
  *
  * <p>It remembers the data sources weakly and by identity, and nothing else: the pools are of the classes that
  * outlive each generation, and one the runtime closes and releases is forgotten. A data source that Hibernate looks
- * up in JNDI is remembered by its name, and by the pool a lookup of Hibernate's default JNDI service finds, if any: the
- * JNDI service that Hibernate will use, which an application may register, is not known before the registry is built.
- * It is the same data source when either was seen: a name bound to a fresh pool since has its schema updated, which
- * creates the tables it lacks.</p>
+ * up in JNDI is remembered by its name alone, whatever the persistence unit or the JNDI settings, and by the pool a
+ * lookup of Hibernate's default JNDI service finds, if any: the JNDI service that Hibernate will use, which an
+ * application may register, is not known before the registry is built. It is the same data source when either was
+ * seen, so that no change of the JNDI settings drops the tables of a retained pool: a name bound to a fresh pool since
+ * has its schema updated, which creates the tables it lacks.</p>
  *
  * @author graemerocher
  * @since 7.3.0
@@ -100,8 +95,8 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
     private static final List<WeakReference<DataSource>> BUILT_ON = new ArrayList<>();
 
     /**
-     * The JNDI names of the data sources that a session factory of this process was built on, each a digest with the
-     * persistence unit and the JNDI settings that it was looked up with. Guarded by {@link #BUILT_ON}.
+     * The JNDI names of the data sources that a session factory of this process was built on. Guarded by
+     * {@link #BUILT_ON}.
      */
     private static final Set<String> BUILT_ON_NAMES = new HashSet<>();
 
@@ -211,7 +206,7 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
                 return identities;
             }
             if (value instanceof String name && !name.isBlank()) {
-                identities.add(nameIdentity(jpaConfiguration.getName(), settings, name));
+                identities.add(name);
                 DataSource dataSource = lookup(name, builder);
                 if (dataSource != null) {
                     identities.add(resolve(dataSource));
@@ -221,46 +216,6 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
         }
         dataSourceBeanProvider.find(Qualifiers.byName(jpaConfiguration.getName())).ifPresent(dataSource -> identities.add(resolve(dataSource)));
         return identities;
-    }
-
-    /**
-     * Identifies a JNDI name in the context it is looked up in: the persistence unit and every JNDI setting, which
-     * Hibernate gives the initial context. Only a digest is kept, as the settings may hold credentials.
-     *
-     * @param unit The name of the persistence unit
-     * @param settings The settings of the registry
-     * @param name The JNDI name
-     * @return The identity
-     */
-    static String nameIdentity(String unit, Map<String, Object> settings, String name) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
-        update(digest, unit);
-        Map<String, String> jndi = new TreeMap<>();
-        settings.forEach((key, value) -> {
-            if (key.startsWith(EnvironmentSettings.JNDI_PREFIX)) {
-                jndi.put(key, String.valueOf(value));
-            }
-        });
-        jndi.forEach((key, value) -> {
-            update(digest, key);
-            update(digest, value);
-        });
-        update(digest, name);
-        return HexFormat.of().formatHex(digest.digest());
-    }
-
-    /**
-     * Adds a text to a digest, preceded by its length, so that no two sequences of texts digest the same bytes.
-     */
-    private static void update(MessageDigest digest, String text) {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-        digest.update(bytes);
     }
 
     private DataSource resolve(DataSource dataSource) {
@@ -355,7 +310,7 @@ final class DevelopmentSchemaConfigurer implements FinalStandardServiceRegistryB
     /**
      * Remembers the JNDI name of a data source.
      *
-     * @param name The name, as Hibernate looks it up, in the JNDI context of its persistence unit
+     * @param name The name, as Hibernate looks it up
      * @return True when no session factory of this process was built on a data source of the name before
      */
     private static boolean rememberName(String name) {
