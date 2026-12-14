@@ -60,6 +60,8 @@ loadScripts(document, 'script');</script>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
+<li><a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration,oracle.ucp.admin.UniversalConnectionPoolManager)" tabindex="0">DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration, UniversalConnectionPoolManager)</a></li>
+<li><a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration)" tabindex="0">DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration)</a></li>
 <li><a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)" tabindex="0">DatasourceFactory(DataSourceResolver, ApplicationContext)</a></li>
 </ol>
 </li>
@@ -68,6 +70,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#dataSource(io.micronaut.configuration.jdbc.ucp.DatasourceConfiguration)" tabindex="0">dataSource(DatasourceConfiguration)</a></li>
 <li><a href="#dataSource(io.micronaut.configuration.jdbc.ucp.DatasourceConfiguration,java.util.List)" tabindex="0">dataSource(DatasourceConfiguration, List)</a></li>
 <li><a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource)" tabindex="0">ucpDataSourcePoolMetadata(DataSource)</a></li>
+<li><a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)" tabindex="0">ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)</a></li>
 <li><a href="#xaDataSource(io.micronaut.configuration.jdbc.ucp.DatasourceConfiguration,javax.sql.DataSource)" tabindex="0">xaDataSource(DatasourceConfiguration, DataSource)</a></li>
 <li><a href="#onDestroyed(io.micronaut.context.event.BeanDestroyedEvent)" tabindex="0">onDestroyed(BeanDestroyedEvent)</a></li>
 <li><a href="#close()" tabindex="0">close()</a></li>
@@ -97,7 +100,12 @@ loadScripts(document, 'script');</script>
 </span><span class="modifiers">public class </span><span class="element-name type-name-label">DatasourceFactory</span>
 <span class="extends-implements">extends <a href="../../../jdbc/BaseDatasourceFactory.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a>
 implements <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a>, io.micronaut.context.event.BeanDestroyedEventListener&lt;<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&gt;</span></div>
-<div class="block">Creates an ucp data source for each configuration bean.</div>
+<div class="block">Creates an ucp data source for each configuration bean.
+<p>
+The factory holds neither the application context nor anything bound to it, so that development mode can retain
+the factory with the pools it created across a restart, which <code>Retain</code> declares: a change of the
+configuration under <code>datasources</code> or <code>ucp-manager</code>, or of the application name that the Oracle session
+program comes from, releases them. The factory destroys its pools when it is destroyed.</div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>2.0.1</dd>
@@ -140,10 +148,24 @@ implements <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration)" class="member-name-link">DatasourceFactory</a><wbr>(@Nullable <a href="../../../jdbc/DataSourceResolver.html" title="interface in io.micronaut.jdbc">DataSourceResolver</a>&nbsp;dataSourceResolver,
+ <a href="UniversalConnectionPoolManagerConfiguration.html" title="interface in io.micronaut.configuration.jdbc.ucp">UniversalConnectionPoolManagerConfiguration</a>&nbsp;configuration)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Constructor for a factory that destroys its pools through the manager of the JVM.</div>
+</div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration,oracle.ucp.admin.UniversalConnectionPoolManager)" class="member-name-link">DatasourceFactory</a><wbr>(@Nullable <a href="../../../jdbc/DataSourceResolver.html" title="interface in io.micronaut.jdbc">DataSourceResolver</a>&nbsp;dataSourceResolver,
+ <a href="UniversalConnectionPoolManagerConfiguration.html" title="interface in io.micronaut.configuration.jdbc.ucp">UniversalConnectionPoolManagerConfiguration</a>&nbsp;configuration,
+ @Nullable oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Default constructor.</div>
+</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory</a><wbr>(@Nullable <a href="../../../jdbc/DataSourceResolver.html" title="interface in io.micronaut.jdbc">DataSourceResolver</a>&nbsp;dataSourceResolver,
  io.micronaut.context.ApplicationContext&nbsp;applicationContext)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Default constructor.</div>
+<div class="block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The factory receives what it needs rather than the application context, so that its pools can
+outlive it.</div>
+</div>
 </div>
 </div>
 </section>
@@ -187,15 +209,23 @@ implements <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base
 <div class="block">Closes the pool of a data source once its bean is destroyed, after the beans that depend on it, such as a
 JPA <code>SessionFactory</code> that drops the schema on close.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>@Nullable <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata">OracleUcpDataSourcePoolMetadata</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource)" class="member-name-link">ucpDataSourcePoolMetadata</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4 method-summary-table-tab6"><code>@Nullable <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata">OracleUcpDataSourcePoolMetadata</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4 method-summary-table-tab6"><code><a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource)" class="member-name-link">ucpDataSourcePoolMetadata</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4 method-summary-table-tab6">
+<div class="block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">Use <a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)"><code>ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)</code></a> instead.</div>
+</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>@Nullable <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata">OracleUcpDataSourcePoolMetadata</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)" class="member-name-link">ucpDataSourcePoolMetadata</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource,
+ @Nullable oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Method to create a metadata object that allows pool value lookup for each datasource object.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/XADataSource.html" title="class or interface in javax.sql" class="external-link">XADataSource</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#xaDataSource(io.micronaut.configuration.jdbc.ucp.DatasourceConfiguration,javax.sql.DataSource)" class="member-name-link">xaDataSource</a><wbr>(<a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a>&nbsp;datasourceConfiguration,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/XADataSource.html" title="class or interface in javax.sql" class="external-link">XADataSource</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#xaDataSource(io.micronaut.configuration.jdbc.ucp.DatasourceConfiguration,javax.sql.DataSource)" class="member-name-link">xaDataSource</a><wbr>(<a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a>&nbsp;datasourceConfiguration,
  <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Exposes the pool of a data source with <a href="DatasourceConfiguration.html#setXa(boolean)"><code>xa</code></a> enabled as an
 <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/XADataSource.html" title="class or interface in javax.sql" class="external-link"><code>XADataSource</code></a> for transaction managers that enlist XA connections.</div>
 </div>
@@ -204,13 +234,13 @@ JPA <code>SessionFactory</code> that drops the schema on close.</div>
 </div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-io.micronaut.jdbc.BaseDatasourceFactory">Methods inherited from class&nbsp;<a href="../../../jdbc/BaseDatasourceFactory.html#method-summary" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a></h3>
-<code><a href="../../../jdbc/BaseDatasourceFactory.html#findDataSourceName(io.micronaut.context.event.BeanDestroyedEvent)" title="findDataSourceName(BeanDestroyedEvent)">findDataSourceName</a>, <a href="../../../jdbc/BaseDatasourceFactory.html#getObservedConfigurationPrefixes()" title="getObservedConfigurationPrefixes()">getObservedConfigurationPrefixes</a>, <a href="../../../jdbc/BaseDatasourceFactory.html#onApplicationEvent(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" title="onApplicationEvent(RefreshEvent)">onApplicationEvent</a></code></div>
+<code><a href="../../../jdbc/BaseDatasourceFactory.html#findDataSourceName(io.micronaut.context.event.BeanDestroyedEvent)" title="findDataSourceName(BeanDestroyedEvent)">findDataSourceName</a>, <a href="../../../jdbc/BaseDatasourceFactory.html#getObservedConfigurationPrefixes()" title="getObservedConfigurationPrefixes()">getObservedConfigurationPrefixes</a>, <a href="../../../jdbc/BaseDatasourceFactory.html#onApplicationEvent(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" title="onApplicationEvent(RefreshEvent)">onApplicationEvent</a>, <a href="../../../jdbc/BaseDatasourceFactory.html#supports(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" title="supports(RefreshEvent)">supports</a></code></div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-java.lang.Object">Methods inherited from class&nbsp;<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#method-summary" title="class or interface in java.lang" class="external-link">Object</a></h3>
 <code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#clone()" title="class or interface in java.lang" class="external-link">clone</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#equals(java.lang.Object)" title="class or interface in java.lang" class="external-link">equals</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#finalize()" title="class or interface in java.lang" class="external-link">finalize</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#getClass()" title="class or interface in java.lang" class="external-link">getClass</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#hashCode()" title="class or interface in java.lang" class="external-link">hashCode</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#notify()" title="class or interface in java.lang" class="external-link">notify</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#notifyAll()" title="class or interface in java.lang" class="external-link">notifyAll</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#toString()" title="class or interface in java.lang" class="external-link">toString</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#wait()" title="class or interface in java.lang" class="external-link">wait</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#wait(long)" title="class or interface in java.lang" class="external-link">wait</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#wait(long,int)" title="class or interface in java.lang" class="external-link">wait</a></code></div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-io.micronaut.runtime.context.scope.refresh.RefreshEventListener">Methods inherited from interface&nbsp;io.micronaut.runtime.context.scope.refresh.RefreshEventListener</h3>
-<code>getOrder, supports</code></div>
+<code>getOrder</code></div>
 </section>
 </li>
 </ul>
@@ -223,12 +253,64 @@ JPA <code>SessionFactory</code> that drops the schema on close.</div>
 <h2>Constructor Details</h2>
 <ul class="member-list">
 <li>
-<section class="detail" id="&lt;init&gt;(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)">
+<section class="detail" id="&lt;init&gt;(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration,oracle.ucp.admin.UniversalConnectionPoolManager)">
+<h3>DatasourceFactory</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Inject
+</span><span class="modifiers">public</span>&nbsp;<span class="element-name">DatasourceFactory</span><wbr><span class="parameters">(@Nullable <a href="../../../jdbc/DataSourceResolver.html" title="interface in io.micronaut.jdbc">DataSourceResolver</a>&nbsp;dataSourceResolver,
+ <a href="UniversalConnectionPoolManagerConfiguration.html" title="interface in io.micronaut.configuration.jdbc.ucp">UniversalConnectionPoolManagerConfiguration</a>&nbsp;configuration,
+ @Nullable oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</span></div>
+<div class="block">Default constructor.
+<p>
+The factory copies whether the connection pool manager is enabled from its configuration, rather than holding the
+configuration, whose implementation resolves through the application context: development mode binds the
+configuration again for each restart, and a change under <a href="UniversalConnectionPoolManagerConfiguration.html#PREFIX">"ucp-manager"</a>
+releases the factory. It holds the manager bean, which is the manager of the JVM,
+<code>UniversalConnectionPoolManagerImpl.getUniversalConnectionPoolManager()</code>, unless the application replaces it,
+to destroy the pools it created; the pool metadata of each context reads the manager bean of that context.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>dataSourceResolver</code> - The data source resolver</dd>
+<dd><code>configuration</code> - The configuration of the connection pool manager</dd>
+<dd><code>connectionPoolManager</code> - The connection pool manager, absent when it is disabled</dd>
+<dt>Since:</dt>
+<dd>7.3.0</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration)">
 <h3>DatasourceFactory</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DatasourceFactory</span><wbr><span class="parameters">(@Nullable <a href="../../../jdbc/DataSourceResolver.html" title="interface in io.micronaut.jdbc">DataSourceResolver</a>&nbsp;dataSourceResolver,
+ <a href="UniversalConnectionPoolManagerConfiguration.html" title="interface in io.micronaut.configuration.jdbc.ucp">UniversalConnectionPoolManagerConfiguration</a>&nbsp;configuration)</span></div>
+<div class="block">Constructor for a factory that destroys its pools through the manager of the JVM.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>dataSourceResolver</code> - The data source resolver</dd>
+<dd><code>configuration</code> - The configuration of the connection pool manager</dd>
+<dt>Since:</dt>
+<dd>7.3.0</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)">
+<h3>DatasourceFactory</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations"><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html" title="class or interface in java.lang" class="external-link">@Deprecated</a>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#since()" title="class or interface in java.lang" class="external-link">since</a>="7.3.0",
+            <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#forRemoval()" title="class or interface in java.lang" class="external-link">forRemoval</a>=true)
+</span><span class="modifiers">public</span>&nbsp;<span class="element-name">DatasourceFactory</span><wbr><span class="parameters">(@Nullable <a href="../../../jdbc/DataSourceResolver.html" title="interface in io.micronaut.jdbc">DataSourceResolver</a>&nbsp;dataSourceResolver,
  io.micronaut.context.ApplicationContext&nbsp;applicationContext)</span></div>
-<div class="block">Default constructor.</div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The factory receives what it needs rather than the application context, so that its pools can
+outlive it. Use <a href="#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration,oracle.ucp.admin.UniversalConnectionPoolManager)"><code>DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration, UniversalConnectionPoolManager)</code></a>.</div>
+</div>
+<div class="block">Constructor reading the configuration of the connection pool manager from the application context. The context
+is kept only in the deprecated <a href="../../../jdbc/BaseDatasourceFactory.html#applicationContext"><code>BaseDatasourceFactory.applicationContext</code></a> field, for subclasses compiled
+against an earlier release.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>dataSourceResolver</code> - The data source resolver</dd>
@@ -272,6 +354,7 @@ JPA <code>SessionFactory</code> that drops the schema on close.</div>
 <div class="member-signature"><span class="annotations">@Context
 @EachBean(<a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a>.class)
 @Requires(condition=<a href="../../../jdbc/JdbcDataSourceEnabled.html" title="class in io.micronaut.jdbc">JdbcDataSourceEnabled</a>.class)
+@Retain(invalidatedBy={"datasources","micronaut.application","ucp-manager"})
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type">oracle.ucp.jdbc.PoolDataSource</span>&nbsp;<span class="element-name">dataSource</span><wbr><span class="parameters">(<a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a>&nbsp;datasourceConfiguration,
  <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="PoolDataSourceCustomizer.html" title="interface in io.micronaut.configuration.jdbc.ucp">PoolDataSourceCustomizer</a>&gt;&nbsp;customizers)</span></div>
 <div class="block">Method to get a PoolDataSource from the <a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp"><code>DatasourceConfiguration</code></a>.</div>
@@ -289,15 +372,39 @@ JPA <code>SessionFactory</code> that drops the schema on close.</div>
 <section class="detail" id="ucpDataSourcePoolMetadata(javax.sql.DataSource)">
 <h3>ucpDataSourcePoolMetadata</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="annotations">@EachBean(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>.class)
-@Requires(beans=<a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a>.class)
+<div class="member-signature"><span class="annotations"><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html" title="class or interface in java.lang" class="external-link">@Deprecated</a>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#since()" title="class or interface in java.lang" class="external-link">since</a>="7.3.0",
+            <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#forRemoval()" title="class or interface in java.lang" class="external-link">forRemoval</a>=true)
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type">@Nullable <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata">OracleUcpDataSourcePoolMetadata</a></span>&nbsp;<span class="element-name">ucpDataSourcePoolMetadata</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource)</span></div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">Use <a href="#ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)"><code>ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)</code></a> instead.</div>
+</div>
 <div class="block">Method to create a metadata object that allows pool value lookup for each datasource object.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>dataSource</code> - The actual datasource</dd>
 <dt>Returns:</dt>
 <dd>a <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata"><code>OracleUcpDataSourcePoolMetadata</code></a></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)">
+<h3>ucpDataSourcePoolMetadata</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@EachBean(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>.class)
+@Requires(beans=<a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a>.class)
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type">@Nullable <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata">OracleUcpDataSourcePoolMetadata</a></span>&nbsp;<span class="element-name">ucpDataSourcePoolMetadata</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource,
+ @Nullable oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</span></div>
+<div class="block">Method to create a metadata object that allows pool value lookup for each datasource object.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>dataSource</code> - The actual datasource</dd>
+<dd><code>connectionPoolManager</code> - The connection pool manager of the context, absent when it is disabled</dd>
+<dt>Returns:</dt>
+<dd>a <a href="metadata/OracleUcpDataSourcePoolMetadata.html" title="class in io.micronaut.configuration.jdbc.ucp.metadata"><code>OracleUcpDataSourcePoolMetadata</code></a></dd>
+<dt>Since:</dt>
+<dd>7.3.0</dd>
 </dl>
 </div>
 </section>
@@ -313,9 +420,9 @@ JPA <code>SessionFactory</code> that drops the schema on close.</div>
  <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource)</span></div>
 <div class="block">Exposes the pool of a data source with <a href="DatasourceConfiguration.html#setXa(boolean)"><code>xa</code></a> enabled as an
 <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/XADataSource.html" title="class or interface in javax.sql" class="external-link"><code>XADataSource</code></a> for transaction managers that enlist XA connections. The bean delegates to the
-<code>PoolXADataSource</code> of the <a href="DatasourceConfiguration.html#getPoolDataSource()"><code>configuration</code></a> and is not
-itself a <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link"><code>DataSource</code></a>, so the pool remains the only <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link"><code>DataSource</code></a> bean of its name. That bean still
-opens connections for local transactions, from XA connections of the same pool.</div>
+<code>PoolXADataSource</code> of the data source bean, which development mode may have retained from an earlier
+context, and is not itself a <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link"><code>DataSource</code></a>, so the pool remains the only <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link"><code>DataSource</code></a> bean of its
+name. That bean still opens connections for local transactions, from XA connections of the same pool.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>datasourceConfiguration</code> - A <a href="DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp"><code>DatasourceConfiguration</code></a></dd>

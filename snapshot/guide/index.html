@@ -755,7 +755,7 @@ maxPoolSize = 10</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>The Oracle UCP is managed by the <a href="https://docs.oracle.com/en/database/oracle/oracle-database/21/jjuar/oracle/ucp/admin/UniversalConnectionPoolManager.html">UniversalConnectionPoolManager</a>. The manager can be disabled by setting <code>ucp-manager.enabled</code> to <code>false</code>. Additionally, you can enable the <a href="https://docs.oracle.com/en/database/oracle/oracle-database/21/jjucp/jmx-based-management.html">JMX-Based Management</a> by setting the <code>ucp-manager.jmx.enabled</code> to <code>true</code>. When using current Oracle JDBC 23ai driver versions, the extra <code>ojdbc*dms.jar</code> driver artifacts are not required.</p>
+<p>The Oracle UCP is managed by the <a href="https://docs.oracle.com/en/database/oracle/oracle-database/21/jjuar/oracle/ucp/admin/UniversalConnectionPoolManager.html">UniversalConnectionPoolManager</a>. The manager can be disabled by setting <code>ucp-manager.enabled</code> to <code>false</code>. The pool then starts with its first connection instead of at startup, and there is no <code>UniversalConnectionPoolManager</code> bean. UCP still registers the pool with the manager of the JVM, and Micronaut destroys it there when the data source is destroyed. Additionally, you can enable the <a href="https://docs.oracle.com/en/database/oracle/oracle-database/21/jjucp/jmx-based-management.html">JMX-Based Management</a> by setting the <code>ucp-manager.jmx.enabled</code> to <code>true</code>. When using current Oracle JDBC 23ai driver versions, the extra <code>ojdbc*dms.jar</code> driver artifacts are not required.</p>
 </div>
 <div class="paragraph">
 <p>The <code>micronaut-jdbc-ucp</code> module uses Oracle&#8217;s <code>ojdbc17</code> and <code>ucp17</code> artifacts by default. Applications that need the JDK 11 driver line must exclude those default transitive dependencies and add direct dependencies on Oracle&#8217;s <code>ojdbc11</code> and <code>ucp11</code> artifacts instead. The <code>ojdbc11</code> and <code>ucp11</code> artifacts remain managed, so after excluding <code>ojdbc17</code> and <code>ucp17</code>, you can rely on Micronaut&#8217;s managed versions for the replacement dependencies.</p>
@@ -1501,6 +1501,21 @@ connection-factory-class-name = "oracle.jdbc.xa.client.OracleXADataSource"</code
 </tr>
 </tbody>
 </table>
+<div class="sect2">
+<h3 id="_development_mode_reloading">Development Mode Reloading</h3>
+<div class="paragraph">
+<p>In Micronaut development mode, a restart of the application keeps the Hikari, Tomcat, Apache DBCP2 and Oracle UCP connection pools: the next application context is served the same <code>DataSource</code>, still open, so its connections, and an in-memory database, survive the restart. A change of the configuration under <code>datasources</code>, or under <code>micronaut.application</code>, whose name the Oracle session program comes from, releases the pools: they are closed, and the next application context creates them again from the changed configuration. For Oracle UCP, a change under <code>ucp-manager</code> releases them too. Outside development mode nothing changes.</p>
+</div>
+<div class="paragraph">
+<p>For an Oracle UCP pool with <code>xa</code> enabled, development mode requires the connection factory class to be on the runtime classpath, in a dependency of the application: a class among the application&#8217;s reloadable classes fails at startup, since a retained pool could keep a stopped generation of the application in memory.</p>
+</div>
+<div class="paragraph">
+<p>When the manager is enabled, Oracle UCP pools are read for their metadata and closed through the <code>UniversalConnectionPoolManager</code> bean, so an application that replaces that bean gets those calls on its replacement. How a pool is started depends on its data source. The standard <code>PoolDataSourceImpl</code> is started with its own <code>startPool()</code>, which registers the pool with the <code>UniversalConnectionPoolManager</code> of the JVM, so a replaced manager bean does not get the start call for it. Another <code>PoolDataSource</code> implementation is created and started through the manager bean, with <code>createConnectionPool</code> and <code>startConnectionPool</code>. In development mode a retained pool is closed through the manager bean of the application context that created it. When the manager is disabled, a pool is closed through the <code>UniversalConnectionPoolManager</code> of the JVM.</p>
+</div>
+<div class="paragraph">
+<p>A retained Hikari pool reports its metrics to the <code>MeterRegistry</code> of the current application context: as a context stops, the meters of the pool are removed from its registry, and the next context registers them in its own, so the pool keeps no registry of a stopped context.</p>
+</div>
+</div>
 <div class="sect2">
 <h3 id="_oracle_session_program_auto_configuration">Oracle Session Program Auto-Configuration</h3>
 <div class="paragraph">

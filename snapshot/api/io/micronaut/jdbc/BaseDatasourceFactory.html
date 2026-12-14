@@ -65,12 +65,14 @@ loadScripts(document, 'script');</script>
 </li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
+<li><a href="#%3Cinit%3E()" tabindex="0">BaseDatasourceFactory()</a></li>
 <li><a href="#%3Cinit%3E(io.micronaut.context.ApplicationContext)" tabindex="0">BaseDatasourceFactory(ApplicationContext)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#getObservedConfigurationPrefixes()" tabindex="0">getObservedConfigurationPrefixes()</a></li>
+<li><a href="#supports(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" tabindex="0">supports(RefreshEvent)</a></li>
 <li><a href="#onApplicationEvent(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" tabindex="0">onApplicationEvent(RefreshEvent)</a></li>
 <li><a href="#dataSourceCredentialsChanged(java.lang.String,io.micronaut.jdbc.BaseDatasourceFactory.DataSourceCredentials)" tabindex="0">dataSourceCredentialsChanged(String, BaseDatasourceFactory.DataSourceCredentials)</a></li>
 <li><a href="#findDataSourceName(io.micronaut.context.event.BeanDestroyedEvent)" tabindex="0">findDataSourceName(BeanDestroyedEvent)</a></li>
@@ -101,17 +103,17 @@ loadScripts(document, 'script');</script>
 </span><span class="modifiers">public abstract class </span><span class="element-name type-name-label">BaseDatasourceFactory</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
 implements io.micronaut.runtime.context.scope.refresh.RefreshEventListener</span></div>
-<div class="block">An abstract base class for datasource factories that listens for refresh events and updates datasource credentials accordingly.
+<div class="block">An abstract base class for datasource factories whose pools follow changes of the datasource credentials.
 <p>
-This class provides a basic implementation for handling refresh events and updating datasource credentials.
-Subclasses are expected to implement the <a href="#dataSourceCredentialsChanged(java.lang.String,io.micronaut.jdbc.BaseDatasourceFactory.DataSourceCredentials)"><code>dataSourceCredentialsChanged(String, DataSourceCredentials)</code></a> method to handle the updated credentials.
+The <code>DataSourceCredentialsRefresher</code> listens for refresh events, compares the configured credentials of
+each affected datasource with the last applied ones, and calls <a href="#dataSourceCredentialsChanged(java.lang.String,io.micronaut.jdbc.BaseDatasourceFactory.DataSourceCredentials)"><code>dataSourceCredentialsChanged(String, DataSourceCredentials)</code></a>
+of each datasource factory with the credentials that actually changed.
 <p>
-On a refresh event, the configured credentials of each affected datasource (the datasources named by the changed keys,
-or all of them for <code>new RefreshEvent()</code>) are compared with the last applied ones, so only credentials that
-actually changed are propagated.
+The factory holds neither the application context nor its environment, so a factory and the pools it created can
+outlive the context that created them, as development mode does when it retains the pools across a restart.
 <p>
-The credentials the pools are created with are recorded when the factory is created, so the factory must be created
-at startup together with its datasources, for example through a <code>@Context</code> datasource factory method.</div>
+The factory still implements <code>RefreshEventListener</code>, for binary compatibility of its subclasses, but observes
+no refresh event: the <code>DataSourceCredentialsRefresher</code> handles them.</div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>6.2.0</dd>
@@ -146,9 +148,13 @@ at startup together with its datasources, for example through a <code>@Context</
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Field</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code>protected final io.micronaut.context.ApplicationContext</code></div>
+<div class="col-first even-row-color"><code>protected final @Nullable io.micronaut.context.ApplicationContext</code></div>
 <div class="col-second even-row-color"><code><a href="#applicationContext" class="member-name-link">applicationContext</a></code></div>
-<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-last even-row-color">
+<div class="block"><span class="deprecated-label">Deprecated.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it.</div>
+</div>
+</div>
 </div>
 <div class="inherited-list">
 <h3 id="fields-inherited-from-class-io.micronaut.core.order.Ordered">Fields inherited from interface&nbsp;io.micronaut.core.order.Ordered</h3>
@@ -168,8 +174,17 @@ at startup together with its datasources, for example through a <code>@Context</
 <div class="table-header col-second">Constructor</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color"><code>protected </code></div>
-<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(io.micronaut.context.ApplicationContext)" class="member-name-link">BaseDatasourceFactory</a><wbr>(io.micronaut.context.ApplicationContext&nbsp;applicationContext)</code></div>
-<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E()" class="member-name-link">BaseDatasourceFactory</a>()</code></div>
+<div class="col-last even-row-color">
+<div class="block">Constructor of a factory holding no application context.</div>
+</div>
+<div class="col-first odd-row-color"><code>protected </code></div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(io.micronaut.context.ApplicationContext)" class="member-name-link">BaseDatasourceFactory</a><wbr>(io.micronaut.context.ApplicationContext&nbsp;applicationContext)</code></div>
+<div class="col-last odd-row-color">
+<div class="block"><span class="deprecated-label">Deprecated.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it.</div>
+</div>
+</div>
 </div>
 </section>
 </li>
@@ -200,7 +215,12 @@ at startup together with its datasources, for example through a <code>@Context</
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#onApplicationEvent(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" class="member-name-link">onApplicationEvent</a><wbr>(io.micronaut.runtime.context.scope.refresh.RefreshEvent&nbsp;event)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Does nothing, the <code>DataSourceCredentialsRefresher</code> handles the refresh events.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#supports(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" class="member-name-link">supports</a><wbr>(io.micronaut.runtime.context.scope.refresh.RefreshEvent&nbsp;event)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 </div>
 </div>
 </div>
@@ -209,7 +229,7 @@ at startup together with its datasources, for example through a <code>@Context</
 <code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#clone()" title="class or interface in java.lang" class="external-link">clone</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#equals(java.lang.Object)" title="class or interface in java.lang" class="external-link">equals</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#finalize()" title="class or interface in java.lang" class="external-link">finalize</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#getClass()" title="class or interface in java.lang" class="external-link">getClass</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#hashCode()" title="class or interface in java.lang" class="external-link">hashCode</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#notify()" title="class or interface in java.lang" class="external-link">notify</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#notifyAll()" title="class or interface in java.lang" class="external-link">notifyAll</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#toString()" title="class or interface in java.lang" class="external-link">toString</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#wait()" title="class or interface in java.lang" class="external-link">wait</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#wait(long)" title="class or interface in java.lang" class="external-link">wait</a>, <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Object.html#wait(long,int)" title="class or interface in java.lang" class="external-link">wait</a></code></div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-io.micronaut.runtime.context.scope.refresh.RefreshEventListener">Methods inherited from interface&nbsp;io.micronaut.runtime.context.scope.refresh.RefreshEventListener</h3>
-<code>getOrder, supports</code></div>
+<code>getOrder</code></div>
 </section>
 </li>
 </ul>
@@ -225,7 +245,14 @@ at startup together with its datasources, for example through a <code>@Context</
 <section class="detail" id="applicationContext">
 <h3>applicationContext</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected final</span>&nbsp;<span class="return-type">io.micronaut.context.ApplicationContext</span>&nbsp;<span class="element-name">applicationContext</span></div>
+<div class="member-signature"><span class="annotations"><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html" title="class or interface in java.lang" class="external-link">@Deprecated</a>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#since()" title="class or interface in java.lang" class="external-link">since</a>="7.3.0")
+</span><span class="modifiers">protected final</span>&nbsp;<span class="return-type">@Nullable io.micronaut.context.ApplicationContext</span>&nbsp;<span class="element-name">applicationContext</span></div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it. The unpooled and DBCP
+factories, whose pools are not retained by the factory, still use it.</div>
+</div>
+<div class="block">The application context, only when a deprecated constructor received it, for subclasses compiled against an
+earlier release. The factories of this project do not use it.</div>
 </div>
 </section>
 </li>
@@ -238,10 +265,34 @@ at startup together with its datasources, for example through a <code>@Context</
 <h2>Constructor Details</h2>
 <ul class="member-list">
 <li>
+<section class="detail" id="&lt;init&gt;()">
+<h3>BaseDatasourceFactory</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="element-name">BaseDatasourceFactory</span>()</div>
+<div class="block">Constructor of a factory holding no application context.</div>
+<dl class="notes">
+<dt>Since:</dt>
+<dd>7.3.0</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="&lt;init&gt;(io.micronaut.context.ApplicationContext)">
 <h3>BaseDatasourceFactory</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="element-name">BaseDatasourceFactory</span><wbr><span class="parameters">(io.micronaut.context.ApplicationContext&nbsp;applicationContext)</span></div>
+<div class="member-signature"><span class="annotations"><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html" title="class or interface in java.lang" class="external-link">@Deprecated</a>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#since()" title="class or interface in java.lang" class="external-link">since</a>="7.3.0")
+</span><span class="modifiers">protected</span>&nbsp;<span class="element-name">BaseDatasourceFactory</span><wbr><span class="parameters">(io.micronaut.context.ApplicationContext&nbsp;applicationContext)</span></div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it. Use
+<a href="#%3Cinit%3E()"><code>BaseDatasourceFactory()</code></a>.</div>
+</div>
+<div class="block">Constructor of a factory holding the application context, for subclasses compiled against an earlier release.
+A factory holding the context cannot be retained by development mode across a restart.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>applicationContext</code> - The application context</dd>
+</dl>
 </div>
 </section>
 </li>
@@ -261,6 +312,26 @@ at startup together with its datasources, for example through a <code>@Context</
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code>getObservedConfigurationPrefixes</code>&nbsp;in interface&nbsp;<code>io.micronaut.runtime.context.scope.refresh.RefreshEventListener</code></dd>
+<dt>Returns:</dt>
+<dd>no prefix, the <code>DataSourceCredentialsRefresher</code> observes the datasource configuration</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="supports(io.micronaut.runtime.context.scope.refresh.RefreshEvent)">
+<h3>supports</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">supports</span><wbr><span class="parameters">(io.micronaut.runtime.context.scope.refresh.RefreshEvent&nbsp;event)</span></div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code>supports</code>&nbsp;in interface&nbsp;<code>io.micronaut.context.event.ApplicationEventListener&lt;io.micronaut.runtime.context.scope.refresh.RefreshEvent&gt;</code></dd>
+<dt>Specified by:</dt>
+<dd><code>supports</code>&nbsp;in interface&nbsp;<code>io.micronaut.runtime.context.scope.refresh.RefreshEventListener</code></dd>
+<dt>Parameters:</dt>
+<dd><code>event</code> - The refresh event</dd>
+<dt>Returns:</dt>
+<dd>false, the <code>DataSourceCredentialsRefresher</code> handles the refresh events</dd>
 </dl>
 </div>
 </section>
@@ -270,9 +341,12 @@ at startup together with its datasources, for example through a <code>@Context</
 <h3>onApplicationEvent</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onApplicationEvent</span><wbr><span class="parameters">(io.micronaut.runtime.context.scope.refresh.RefreshEvent&nbsp;event)</span></div>
+<div class="block">Does nothing, the <code>DataSourceCredentialsRefresher</code> handles the refresh events.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code>onApplicationEvent</code>&nbsp;in interface&nbsp;<code>io.micronaut.context.event.ApplicationEventListener&lt;io.micronaut.runtime.context.scope.refresh.RefreshEvent&gt;</code></dd>
+<dt>Parameters:</dt>
+<dd><code>event</code> - The refresh event</dd>
 </dl>
 </div>
 </section>

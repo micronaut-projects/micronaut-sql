@@ -118,7 +118,11 @@ implements <a href="../../../jdbc/BasicJdbcConfiguration.html" title="interface 
 If the url, driver class, validation sql query, username, or password are missing, sensible defaults
 will be provided when possible. If no configuration beyond the datasource name
 is provided, an in memory datasource will be configured based on the available
-drivers on the classpath.</div>
+drivers on the classpath.
+<p>
+The configuration holds neither the application context nor anything bound to it, so that development mode can
+retain it with the pool it configures across a restart. The Oracle session program, which needs the environment,
+is applied by a bean created event listener, <code>OracleSessionProgramConfigurer</code>.</div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>2.0.1</dd>
@@ -149,7 +153,9 @@ drivers on the classpath.</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.lang.String,io.micronaut.context.env.Environment)" class="member-name-link">DatasourceConfiguration</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
  io.micronaut.context.env.Environment&nbsp;environment)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Constructor.</div>
+<div class="block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The configuration receives no environment, so that the pool it configures can outlive it.</div>
+</div>
 </div>
 </div>
 </section>
@@ -265,17 +271,23 @@ drivers on the classpath.</div>
 <section class="detail" id="&lt;init&gt;(java.lang.String,io.micronaut.context.env.Environment)">
 <h3>DatasourceConfiguration</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DatasourceConfiguration</span><wbr><span class="parameters">(@Parameter
- <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
+<div class="member-signature"><span class="annotations"><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html" title="class or interface in java.lang" class="external-link">@Deprecated</a>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#since()" title="class or interface in java.lang" class="external-link">since</a>="7.3.0",
+            <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Deprecated.html#forRemoval()" title="class or interface in java.lang" class="external-link">forRemoval</a>=true)
+</span><span class="modifiers">public</span>&nbsp;<span class="element-name">DatasourceConfiguration</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
  io.micronaut.context.env.Environment&nbsp;environment)</span>
                         throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/java/sql/SQLException.html" title="class or interface in java.sql" class="external-link">SQLException</a></span></div>
-<div class="block">Constructor.</div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The configuration receives no environment, so that the pool it configures can outlive it. The
+context creates the configuration from its own settings.</div>
+</div>
+<div class="block">Constructor reading the settings that choose between an XA and a plain pool from the environment, which the
+configuration does not keep.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>name</code> - name that comes from properties</dd>
 <dd><code>environment</code> - The Micronaut <code>Environment</code></dd>
 <dt>Throws:</dt>
-<dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/java/sql/SQLException.html" title="class or interface in java.sql" class="external-link">SQLException</a></code></dd>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/java/sql/SQLException.html" title="class or interface in java.sql" class="external-link">SQLException</a></code> - if the pool name cannot be set</dd>
 </dl>
 </div>
 </section>

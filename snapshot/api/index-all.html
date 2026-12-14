@@ -84,8 +84,18 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Adds all mapper interfaces of a package using MyBatis runtime scanning.</div>
 </dd>
+<dt><a href="io/micronaut/jdbc/OracleSessionProgramHelper.html#APPLICATION_PREFIX" class="member-name-link">APPLICATION_PREFIX</a> - Static variable in class io.micronaut.jdbc.<a href="io/micronaut/jdbc/OracleSessionProgramHelper.html" title="class in io.micronaut.jdbc">OracleSessionProgramHelper</a></dt>
+<dd>
+<div class="block">The configuration prefix of the application name, which the session program comes from: a pool retained across a
+development restart is released by a change under it.</div>
+</dd>
 <dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.html#applicationContext" class="member-name-link">applicationContext</a> - Variable in class io.micronaut.jdbc.<a href="io/micronaut/jdbc/BaseDatasourceFactory.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a></dt>
-<dd>&nbsp;</dd>
+<dd>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it. The unpooled and DBCP
+factories, whose pools are not retained by the factory, still use it.</div>
+</div>
+</dd>
 <dt><a href="io/micronaut/jdbc/OracleSessionProgramHelper.html#apply(java.lang.String,java.lang.String,java.lang.String,io.micronaut.context.env.Environment,java.util.function.BiConsumer,java.util.function.BooleanSupplier)" class="member-name-link">apply(String, String, String, Environment, BiConsumer, BooleanSupplier)</a> - Static method in class io.micronaut.jdbc.<a href="io/micronaut/jdbc/OracleSessionProgramHelper.html" title="class in io.micronaut.jdbc">OracleSessionProgramHelper</a></dt>
 <dd>
 <div class="block">Applies the <code>v$session.program</code> property to the given connection properties if the
@@ -102,10 +112,19 @@ following conditions are met:
 <dl class="index">
 <dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.html" class="type-name-link" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a> - Class in <a href="io/micronaut/jdbc/package-summary.html">io.micronaut.jdbc</a></dt>
 <dd>
-<div class="block">An abstract base class for datasource factories that listens for refresh events and updates datasource credentials accordingly.</div>
+<div class="block">An abstract base class for datasource factories whose pools follow changes of the datasource credentials.</div>
+</dd>
+<dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.html#%3Cinit%3E()" class="member-name-link">BaseDatasourceFactory()</a> - Constructor for class io.micronaut.jdbc.<a href="io/micronaut/jdbc/BaseDatasourceFactory.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a></dt>
+<dd>
+<div class="block">Constructor of a factory holding no application context.</div>
 </dd>
 <dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.html#%3Cinit%3E(io.micronaut.context.ApplicationContext)" class="member-name-link">BaseDatasourceFactory(ApplicationContext)</a> - Constructor for class io.micronaut.jdbc.<a href="io/micronaut/jdbc/BaseDatasourceFactory.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a></dt>
-<dd>&nbsp;</dd>
+<dd>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it. Use
+<a href="io/micronaut/jdbc/BaseDatasourceFactory.html#%3Cinit%3E()"><code>BaseDatasourceFactory()</code></a>.</div>
+</div>
+</dd>
 <dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.DataSourceCredentials.html" class="type-name-link" title="class in io.micronaut.jdbc">BaseDatasourceFactory.DataSourceCredentials</a> - Record Class in <a href="io/micronaut/jdbc/package-summary.html">io.micronaut.jdbc</a></dt>
 <dd>
 <div class="block">A record representing datasource credentials.</div>
@@ -269,6 +288,10 @@ registered with the <code>UniversalConnectionPoolManager</code>.</div>
 <dd>
 <div class="block">Allows configuration of an unpooled JDBC datasource backed by <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.sql/java/sql/DriverManager.html" title="class or interface in java.sql" class="external-link"><code>DriverManager</code></a>.</div>
 </dd>
+<dt><a href="io/micronaut/configuration/jdbc/dbcp/DatasourceConfiguration.html#%3Cinit%3E(java.lang.String)" class="member-name-link">DatasourceConfiguration(String)</a> - Constructor for class io.micronaut.configuration.jdbc.dbcp.<a href="io/micronaut/configuration/jdbc/dbcp/DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.dbcp">DatasourceConfiguration</a></dt>
+<dd>
+<div class="block">Constructor.</div>
+</dd>
 <dt><a href="io/micronaut/configuration/jdbc/hikari/DatasourceConfiguration.html#%3Cinit%3E(java.lang.String)" class="member-name-link">DatasourceConfiguration(String)</a> - Constructor for class io.micronaut.configuration.jdbc.hikari.<a href="io/micronaut/configuration/jdbc/hikari/DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.hikari">DatasourceConfiguration</a></dt>
 <dd>
 <div class="block">Constructor.</div>
@@ -283,11 +306,17 @@ registered with the <code>UniversalConnectionPoolManager</code>.</div>
 </dd>
 <dt><a href="io/micronaut/configuration/jdbc/dbcp/DatasourceConfiguration.html#%3Cinit%3E(java.lang.String,io.micronaut.context.env.Environment)" class="member-name-link">DatasourceConfiguration(String, Environment)</a> - Constructor for class io.micronaut.configuration.jdbc.dbcp.<a href="io/micronaut/configuration/jdbc/dbcp/DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.dbcp">DatasourceConfiguration</a></dt>
 <dd>
-<div class="block">Constructor.</div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The configuration, which is the pool, holds no environment, so that the pool can outlive it. The
+Oracle session program is applied by a bean created event listener. Use <a href="io/micronaut/configuration/jdbc/dbcp/DatasourceConfiguration.html#%3Cinit%3E(java.lang.String)"><code>DatasourceConfiguration(String)</code></a>.</div>
+</div>
 </dd>
 <dt><a href="io/micronaut/configuration/jdbc/ucp/DatasourceConfiguration.html#%3Cinit%3E(java.lang.String,io.micronaut.context.env.Environment)" class="member-name-link">DatasourceConfiguration(String, Environment)</a> - Constructor for class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/DatasourceConfiguration.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceConfiguration</a></dt>
 <dd>
-<div class="block">Constructor.</div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The configuration receives no environment, so that the pool it configures can outlive it. The
+context creates the configuration from its own settings.</div>
+</div>
 </dd>
 <dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.DataSourceCredentials.html#%3Cinit%3E(java.lang.String,java.lang.String)" class="member-name-link">DataSourceCredentials(String, String)</a> - Constructor for record class io.micronaut.jdbc.<a href="io/micronaut/jdbc/BaseDatasourceFactory.DataSourceCredentials.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory.DataSourceCredentials</a></dt>
 <dd>
@@ -327,23 +356,46 @@ registered with the <code>UniversalConnectionPoolManager</code>.</div>
 <dd>
 <div class="block">Creates an unpooled datasource for each datasource configuration.</div>
 </dd>
-<dt><a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html#%3Cinit%3E(io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory(ApplicationContext)</a> - Constructor for class io.micronaut.configuration.jdbc.hikari.<a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.hikari">DatasourceFactory</a></dt>
+<dt><a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html#%3Cinit%3E()" class="member-name-link">DatasourceFactory()</a> - Constructor for class io.micronaut.configuration.jdbc.hikari.<a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.hikari">DatasourceFactory</a></dt>
 <dd>
 <div class="block">Default constructor.</div>
 </dd>
+<dt><a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html#%3Cinit%3E(io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory(ApplicationContext)</a> - Constructor for class io.micronaut.configuration.jdbc.hikari.<a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.hikari">DatasourceFactory</a></dt>
+<dd>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it. Use <a href="io/micronaut/configuration/jdbc/hikari/DatasourceFactory.html#%3Cinit%3E()"><code>DatasourceFactory()</code></a>.</div>
+</div>
+</dd>
 <dt><a href="io/micronaut/configuration/jdbc/unpooled/DatasourceFactory.html#%3Cinit%3E(io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory(ApplicationContext)</a> - Constructor for class io.micronaut.configuration.jdbc.unpooled.<a href="io/micronaut/configuration/jdbc/unpooled/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.unpooled">DatasourceFactory</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/configuration/jdbc/tomcat/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver)" class="member-name-link">DatasourceFactory(DataSourceResolver)</a> - Constructor for class io.micronaut.configuration.jdbc.tomcat.<a href="io/micronaut/configuration/jdbc/tomcat/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.tomcat">DatasourceFactory</a></dt>
+<dd>
+<div class="block">Default constructor.</div>
+</dd>
+<dt><a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration)" class="member-name-link">DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration)</a> - Constructor for class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceFactory</a></dt>
+<dd>
+<div class="block">Constructor for a factory that destroys its pools through the manager of the JVM.</div>
+</dd>
+<dt><a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration,oracle.ucp.admin.UniversalConnectionPoolManager)" class="member-name-link">DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration, UniversalConnectionPoolManager)</a> - Constructor for class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceFactory</a></dt>
+<dd>
+<div class="block">Default constructor.</div>
+</dd>
 <dt><a href="io/micronaut/configuration/jdbc/dbcp/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory(DataSourceResolver, ApplicationContext)</a> - Constructor for class io.micronaut.configuration.jdbc.dbcp.<a href="io/micronaut/configuration/jdbc/dbcp/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.dbcp">DatasourceFactory</a></dt>
 <dd>
 <div class="block">Default constructor.</div>
 </dd>
 <dt><a href="io/micronaut/configuration/jdbc/tomcat/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory(DataSourceResolver, ApplicationContext)</a> - Constructor for class io.micronaut.configuration.jdbc.tomcat.<a href="io/micronaut/configuration/jdbc/tomcat/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.tomcat">DatasourceFactory</a></dt>
 <dd>
-<div class="block">Default constructor.</div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The factory holds no application context, so that its pools can outlive it. Use <a href="io/micronaut/configuration/jdbc/tomcat/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver)"><code>DatasourceFactory(DataSourceResolver)</code></a>.</div>
+</div>
 </dd>
 <dt><a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.context.ApplicationContext)" class="member-name-link">DatasourceFactory(DataSourceResolver, ApplicationContext)</a> - Constructor for class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceFactory</a></dt>
 <dd>
-<div class="block">Default constructor.</div>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">The factory receives what it needs rather than the application context, so that its pools can
+outlive it. Use <a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#%3Cinit%3E(io.micronaut.jdbc.DataSourceResolver,io.micronaut.configuration.jdbc.ucp.UniversalConnectionPoolManagerConfiguration,oracle.ucp.admin.UniversalConnectionPoolManager)"><code>DatasourceFactory(DataSourceResolver, UniversalConnectionPoolManagerConfiguration, UniversalConnectionPoolManager)</code></a>.</div>
+</div>
 </dd>
 <dt><a href="io/micronaut/jdbc/metadata/DataSourcePoolMetadata.html" class="type-name-link" title="interface in io.micronaut.jdbc.metadata">DataSourcePoolMetadata&lt;T&gt;</a> - Interface in <a href="io/micronaut/jdbc/metadata/package-summary.html">io.micronaut.jdbc.metadata</a></dt>
 <dd>
@@ -1388,7 +1440,9 @@ and reflection entries for their result and parameter types), using the same mec
 <h2 class="title" id="I:O">O</h2>
 <dl class="index">
 <dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.html#onApplicationEvent(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" class="member-name-link">onApplicationEvent(RefreshEvent)</a> - Method in class io.micronaut.jdbc.<a href="io/micronaut/jdbc/BaseDatasourceFactory.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a></dt>
-<dd>&nbsp;</dd>
+<dd>
+<div class="block">Does nothing, the <code>DataSourceCredentialsRefresher</code> handles the refresh events.</div>
+</dd>
 <dt><a href="io/micronaut/configuration/hibernate/jpa/metrics/HibernateMetricsBinder.html#onCreated(io.micronaut.context.event.BeanCreatedEvent)" class="member-name-link">onCreated(BeanCreatedEvent)</a> - Method in class io.micronaut.configuration.hibernate.jpa.metrics.<a href="io/micronaut/configuration/hibernate/jpa/metrics/HibernateMetricsBinder.html" title="class in io.micronaut.configuration.hibernate.jpa.metrics">HibernateMetricsBinder</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/configuration/jdbc/ucp/ConnectionPoolManagerListener.html#onCreated(io.micronaut.context.event.BeanCreatedEvent)" class="member-name-link">onCreated(BeanCreatedEvent)</a> - Method in class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/ConnectionPoolManagerListener.html" title="class in io.micronaut.configuration.jdbc.ucp">ConnectionPoolManagerListener</a></dt>
@@ -1806,6 +1860,8 @@ if not set manually.</div>
 </dd>
 <dt><a href="io/micronaut/sql/sqlite/SqliteConnectionCapabilities.html#supports(io.micronaut.data.connection.ConnectionCapabilities.Capability,java.sql.Connection)" class="member-name-link">supports(ConnectionCapabilities.Capability, Connection)</a> - Method in class io.micronaut.sql.sqlite.<a href="io/micronaut/sql/sqlite/SqliteConnectionCapabilities.html" title="class in io.micronaut.sql.sqlite">SqliteConnectionCapabilities</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/jdbc/BaseDatasourceFactory.html#supports(io.micronaut.runtime.context.scope.refresh.RefreshEvent)" class="member-name-link">supports(RefreshEvent)</a> - Method in class io.micronaut.jdbc.<a href="io/micronaut/jdbc/BaseDatasourceFactory.html" title="class in io.micronaut.jdbc">BaseDatasourceFactory</a></dt>
+<dd>&nbsp;</dd>
 </dl>
 <h2 class="title" id="I:T">T</h2>
 <dl class="index">
@@ -1839,6 +1895,12 @@ if not set manually.</div>
 <h2 class="title" id="I:U">U</h2>
 <dl class="index">
 <dt><a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#ucpDataSourcePoolMetadata(javax.sql.DataSource)" class="member-name-link">ucpDataSourcePoolMetadata(DataSource)</a> - Method in class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceFactory</a></dt>
+<dd>
+<div class="deprecation-block"><span class="deprecated-label">Deprecated, for removal: This API element is subject to removal in a future version.</span>
+<div class="deprecation-comment">Use <a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)"><code>DatasourceFactory.ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)</code></a> instead.</div>
+</div>
+</dd>
+<dt><a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html#ucpDataSourcePoolMetadata(javax.sql.DataSource,oracle.ucp.admin.UniversalConnectionPoolManager)" class="member-name-link">ucpDataSourcePoolMetadata(DataSource, UniversalConnectionPoolManager)</a> - Method in class io.micronaut.configuration.jdbc.ucp.<a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.html" title="class in io.micronaut.configuration.jdbc.ucp">DatasourceFactory</a></dt>
 <dd>
 <div class="block">Method to create a metadata object that allows pool value lookup for each datasource object.</div>
 </dd>

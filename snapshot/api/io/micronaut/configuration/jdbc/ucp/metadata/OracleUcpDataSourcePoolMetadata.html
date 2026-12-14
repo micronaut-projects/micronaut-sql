@@ -112,7 +112,7 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(oracle.ucp.jdbc.PoolDataSource,oracle.ucp.admin.UniversalConnectionPoolManager)" class="member-name-link">OracleUcpDataSourcePoolMetadata</a><wbr>(oracle.ucp.jdbc.PoolDataSource&nbsp;dataSource,
- oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</code></div>
+ @Nullable oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</code></div>
 <div class="col-last even-row-color">
 <div class="block">Oracle UCP typed <a href="../../../../jdbc/metadata/DataSourcePoolMetadata.html" title="interface in io.micronaut.jdbc.metadata"><code>DataSourcePoolMetadata</code></a> object.</div>
 </div>
@@ -189,12 +189,12 @@ that information is not available.</div>
 <h3>OracleUcpDataSourcePoolMetadata</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">OracleUcpDataSourcePoolMetadata</span><wbr><span class="parameters">(oracle.ucp.jdbc.PoolDataSource&nbsp;dataSource,
- oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</span></div>
+ @Nullable oracle.ucp.admin.UniversalConnectionPoolManager&nbsp;connectionPoolManager)</span></div>
 <div class="block">Oracle UCP typed <a href="../../../../jdbc/metadata/DataSourcePoolMetadata.html" title="interface in io.micronaut.jdbc.metadata"><code>DataSourcePoolMetadata</code></a> object.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>dataSource</code> - The datasource</dd>
-<dd><code>connectionPoolManager</code> - The connection pool manager</dd>
+<dd><code>connectionPoolManager</code> - The connection pool manager, or null when it is disabled, in which case the pool values are unknown</dd>
 </dl>
 </div>
 </section>
