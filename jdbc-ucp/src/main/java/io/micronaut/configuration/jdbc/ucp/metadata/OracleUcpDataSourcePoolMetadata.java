@@ -37,15 +37,15 @@ public class OracleUcpDataSourcePoolMetadata
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OracleUcpDataSourcePoolMetadata.class);
 
-    private final UniversalConnectionPoolManager connectionPoolManager;
+    private final @Nullable UniversalConnectionPoolManager connectionPoolManager;
 
     /**
      * Oracle UCP typed {@link io.micronaut.jdbc.metadata.DataSourcePoolMetadata} object.
      *
      * @param dataSource The datasource
-     * @param connectionPoolManager The connection pool manager
+     * @param connectionPoolManager The connection pool manager, or null when it is disabled, in which case the pool values are unknown
      */
-    public OracleUcpDataSourcePoolMetadata(PoolDataSource dataSource, UniversalConnectionPoolManager connectionPoolManager) {
+    public OracleUcpDataSourcePoolMetadata(PoolDataSource dataSource, @Nullable UniversalConnectionPoolManager connectionPoolManager) {
         super(dataSource);
         this.connectionPoolManager = connectionPoolManager;
     }
@@ -92,6 +92,9 @@ public class OracleUcpDataSourcePoolMetadata
      * Get the {@link UniversalConnectionPool} from the {@link UniversalConnectionPoolManager}.
      */
     private Optional<UniversalConnectionPool> getConnectionPool() {
+        if (connectionPoolManager == null) {
+            return Optional.empty();
+        }
         String poolName = getDataSource().getConnectionPoolName();
 
         try {

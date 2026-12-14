@@ -23,6 +23,10 @@ import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
 import spock.lang.Specification
 
 import javax.sql.DataSource
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import java.sql.SQLException
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -219,6 +223,38 @@ class ConnectionPoolManagerListenerSpec extends Specification {
         1 * poolManager.startConnectionPool("OTHER_IMPLEMENTATION")
     }
 
+    void "test ucp-manager starts again a pool it manages that stopped, for other PoolDataSource implementations"() {
+        given: "a PoolDataSource that does not extend PoolDataSourceImpl, whose pool the manager created, started and stopped"
+        var poolManager = UniversalConnectionPoolManagerImpl.getUniversalConnectionPoolManager()
+        PoolDataSource delegate = poolDataSource("OTHER_IMPLEMENTATION_STOPPED", "jdbc:h2:mem:otherImplementationStopped;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+        PoolDataSource dataSource = (PoolDataSource) Proxy.newProxyInstance(getClass().classLoader, [PoolDataSource, UniversalConnectionPoolAdapter] as Class[],
+                { proxy, Method method, Object[] args ->
+                    try {
+                        return method.invoke(delegate, args)
+                    } catch (InvocationTargetException e) {
+                        throw e.cause
+                    }
+                } as InvocationHandler)
+        var listener = new ConnectionPoolManagerListener(poolManager, null)
+        listener.onCreated(createdEvent(dataSource))
+        poolManager.stopConnectionPool("OTHER_IMPLEMENTATION_STOPPED")
+
+        expect:
+        !(dataSource instanceof PoolDataSourceImpl)
+        dataSource.statistics != null
+        poolManager.getConnectionPool("OTHER_IMPLEMENTATION_STOPPED").lifeCycleState == UniversalConnectionPoolLifeCycleState.LIFE_CYCLE_STOPPED
+
+        when: "the listener runs on the data source again, as it does on a pool retained across a restart"
+        listener.onCreated(createdEvent(dataSource))
+
+        then:
+        poolManager.getConnectionPool("OTHER_IMPLEMENTATION_STOPPED").lifeCycleState == UniversalConnectionPoolLifeCycleState.LIFE_CYCLE_RUNNING
+        dataSource.connection.withCloseable { it.valid }
+
+        cleanup:
+        destroyPoolIfRegistered("OTHER_IMPLEMENTATION_STOPPED")
+    }
+
     void "test ucp-manager waits while a first connection on another thread starts the pool"() {
         given: "a first connection on another thread has created the pool but not registered or started it yet"
         var poolManager = UniversalConnectionPoolManagerImpl.getUniversalConnectionPoolManager()
@@ -300,6 +336,31 @@ class ConnectionPoolManagerListenerSpec extends Specification {
         expect:
         !applicationContext.containsBean(ConnectionPoolManagerListener)
         !applicationContext.containsBean(UniversalConnectionPoolManager)
+
+        cleanup:
+        applicationContext.close()
+    }
+
+    void "starting a pool that is already managed, as development mode does to a retained pool, keeps it running"() {
+        given:
+        var applicationContext = ApplicationContext.run(
+                [
+                        "datasources.default.url": "jdbc:h2:mem:default;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+                        "datasources.default.username": "sa",
+                        "datasources.default.password": ""],
+                "test")
+        var poolManager = applicationContext.getBean(UniversalConnectionPoolManager)
+        var dataSource = applicationContext.getBean(DataSource)
+        var pool = applicationContext.findBean(DataSourceResolver).orElse(DataSourceResolver.DEFAULT).resolve(dataSource) as PoolDataSource
+        var listener = new ConnectionPoolManagerListener(poolManager, null)
+
+        when:
+        listener.onCreated(new BeanCreatedEvent<DataSource>(applicationContext, applicationContext.getBeanDefinition(DataSource), BeanIdentifier.of("default"), dataSource))
+
+        then:
+        poolManager.getConnectionPoolNames() == new String[]{"default"}
+        poolManager.getConnectionPool("default").lifeCycleState == UniversalConnectionPoolLifeCycleState.LIFE_CYCLE_RUNNING
+        pool.connection.withCloseable { it.valid }
 
         cleanup:
         applicationContext.close()
