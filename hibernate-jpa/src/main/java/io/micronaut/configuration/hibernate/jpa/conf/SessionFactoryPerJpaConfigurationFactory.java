@@ -17,6 +17,7 @@ package io.micronaut.configuration.hibernate.jpa.conf;
 
 import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
 import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal.FinalStandardServiceRegistryBuilderConfigurer;
 import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.supplier.StandardServiceRegistryBuilderCreator;
 import io.micronaut.configuration.hibernate.jpa.conf.sessionfactory.configure.SessionFactoryBuilderConfigurer;
 import io.micronaut.context.annotation.Bean;
@@ -52,8 +53,9 @@ final class SessionFactoryPerJpaConfigurationFactory extends AbstractHibernateFa
     SessionFactoryPerJpaConfigurationFactory(Environment environment,
                                              List<SessionFactoryBuilderConfigurer> configures,
                                              StandardServiceRegistryBuilderCreator serviceRegistryBuilderSupplier,
-                                             List<StandardServiceRegistryBuilderConfigurer> standardServiceRegistryBuilderConfigurers) {
-        super(environment, configures, serviceRegistryBuilderSupplier, standardServiceRegistryBuilderConfigurers);
+                                             List<StandardServiceRegistryBuilderConfigurer> standardServiceRegistryBuilderConfigurers,
+                                             List<FinalStandardServiceRegistryBuilderConfigurer> finalConfigurers) {
+        super(environment, configures, serviceRegistryBuilderSupplier, standardServiceRegistryBuilderConfigurers, finalConfigurers);
     }
 
     @Override

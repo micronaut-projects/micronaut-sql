@@ -30,6 +30,18 @@ testing {
                 implementation(projects.micronautJdbcTomcat)
             }
         }
+        // Hibernate builds its session factory on the retained Hikari pool
+        register<JvmTestSuite>("hibernateTest") {
+            dependencies {
+                implementation(projects.micronautHibernateJpa)
+                implementation(mnData.micronaut.data.tx.hibernate) {
+                    exclude(group = "org.hibernate.orm")
+                }
+                implementation(projects.micronautJdbcHikari)
+                // the schema warning is asserted on
+                implementation(mnLogging.logback.classic)
+            }
+        }
         withType<JvmTestSuite>().configureEach {
             targets.configureEach {
                 testTask.configure {
@@ -53,5 +65,6 @@ testing {
 }
 
 tasks.named("check") {
-    dependsOn(testing.suites.named("ucpTest"), testing.suites.named("dbcpTest"), testing.suites.named("tomcatTest"))
+    dependsOn(testing.suites.named("ucpTest"), testing.suites.named("dbcpTest"), testing.suites.named("tomcatTest"),
+        testing.suites.named("hibernateTest"))
 }

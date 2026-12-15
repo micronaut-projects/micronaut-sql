@@ -17,6 +17,7 @@ package io.micronaut.configuration.hibernate.jpa.conf;
 
 import io.micronaut.configuration.hibernate.jpa.JpaConfiguration;
 import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.StandardServiceRegistryBuilderConfigurer;
+import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal.FinalStandardServiceRegistryBuilderConfigurer;
 import io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.supplier.StandardServiceRegistryBuilderCreator;
 import io.micronaut.configuration.hibernate.jpa.conf.sessionfactory.configure.SessionFactoryBuilderConfigurer;
 import io.micronaut.context.ApplicationContext;
@@ -61,9 +62,10 @@ final class SessionFactoryPerDataSourceFactory extends AbstractHibernateFactory 
                                        List<SessionFactoryBuilderConfigurer> configures,
                                        StandardServiceRegistryBuilderCreator serviceRegistryBuilderSupplier,
                                        List<StandardServiceRegistryBuilderConfigurer> standardServiceRegistryBuilderConfigurers,
+                                       List<FinalStandardServiceRegistryBuilderConfigurer> finalConfigurers,
                                        ApplicationContext applicationContext,
                                        @Primary @Nullable Integrator integrator) {
-        super(environment, configures, serviceRegistryBuilderSupplier, standardServiceRegistryBuilderConfigurers);
+        super(environment, configures, serviceRegistryBuilderSupplier, standardServiceRegistryBuilderConfigurers, finalConfigurers);
         JpaConfiguration def = applicationContext.findBean(JpaConfiguration.class, Qualifiers.byName(JpaConfiguration.PRIMARY)).orElse(null);
         if (def == null) {
             var all = applicationContext.getBeansOfType(JpaConfiguration.class);
