@@ -145,6 +145,8 @@
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-hibernate-vector"><a href="#hibernate-vector"><strong>5.9</strong><span>Vector types</span></a></div>
         
+        <div class="toc-item" style="margin-left:10px" id="toc-item-hibernate-dev-mode"><a href="#hibernate-dev-mode"><strong>5.10</strong><span>Development Mode Reloading</span></a></div>
+        
         <div class="toc-item" style="margin-left:0px" id="toc-item-jasync"><a href="#jasync"><strong>6</strong><span>Configuring JAsync SQL</span></a></div>
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-jasync-client"><a href="#jasync-client"><strong>6.1</strong><span>Configuring jasync-sql Client</span></a></div>
@@ -5004,6 +5006,50 @@ runtime = [
 </div>
 <div class="paragraph">
 <p>With the module on the classpath, a vector attribute is mapped with <code>@JdbcTypeCode(SqlTypes.VECTOR)</code> and its dimensions with <code>@Array(length = &#8230;&#8203;)</code>, and vector distance functions such as <code>cosine_distance</code> and <code>euclidean_distance</code> are available in HQL and criteria queries. See the <a href="https://hibernate.org/orm/documentation/">Hibernate ORM documentation</a> for the mapping, the supported databases and the functions.</p>
+</div>
+
+<h2 id="hibernate-dev-mode"><a class="anchor" href="#hibernate-dev-mode"></a>5.10 Development Mode Reloading</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-sql/edit/7.3.x/src/main/docs/guide/hibernate/hibernate-dev-mode.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>In Micronaut development mode, a change that restarts the application builds a new <code>SessionFactory</code> (the <code>EntityManagerFactory</code>) from the entity classes of the new generation, so an entity that gained or lost a field is mapped as it now is. The <code>DataSource</code> is not recreated: the connection pools are retained across the restart (see <a href="#jdbc-connection-pools">Development Mode Reloading of the connection pools</a>), and the new <code>SessionFactory</code> is built on the same pool, so an in-memory database survives the restart. The <code>SessionFactory</code> of the previous generation is closed as that generation stops, and neither it nor Hibernate keeps the previous entity classes, which are collected with their generation.</p>
+</div>
+<div class="paragraph">
+<p>A change of method bodies only, such as a new body of a repository, service or entity method, that the runtime redefines in place, as it does when its instrumentation agent is attached, does not restart the application: the <code>SessionFactory</code> is kept, since the entities keep their fields.</p>
+</div>
+<div class="sect2">
+<h3 id="_schema_generation">Schema Generation</h3>
+<div class="paragraph">
+<p>Whether the schema follows an entity change depends on the schema generation Hibernate is configured with. Set it for the <code>dev</code> environment, which development mode activates, in <code>src/main/resources/application-dev.properties</code>, rather than in <code>application.properties</code>, which production reads too:</p>
+</div>
+<div class="listingblock">
+<div class="title">application-dev.properties</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">jpa.default.properties.hibernate.hbm2ddl.auto=create-drop</code></pre>
+</div>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>create-drop</code> drops the tables as each generation stops and creates them from the current entities as the next starts: a new field gets its column, but the rows are reset on each restart. Seed the data you need at startup if you want it back.</p>
+</li>
+<li>
+<p><code>update</code> creates the missing tables and adds the missing columns, and keeps the rows. It never drops a table or a column, so a removed field leaves its column behind, and a column it adds must accept the rows already in the table: a field of a primitive type, which maps to a <code>NOT NULL</code> column, cannot be added to a table that has rows on most databases. Use a wrapper type, or a column default.</p>
+</li>
+<li>
+<p><code>create</code>, the <code>drop-and-create</code> of the Jakarta Persistence specification, drops and recreates the tables as each <code>SessionFactory</code> starts, which would silently delete the rows on each restart. Development mode never does that to a retained data source: the first <code>SessionFactory</code> built on a data source generates the schema as configured, as the application does when it starts, and one built on the same data source after a restart updates the schema instead, as <code>update</code> does, and logs a warning that recommends <code>create-drop</code> or <code>update</code> for the <code>dev</code> environment. A change under <code>datasources</code> releases the pool, and the first <code>SessionFactory</code> on the new pool generates the schema as configured again. A data source looked up in JNDI is the exception: it is known by its JNDI name too, as the JNDI service Hibernate uses may be the application&#8217;s, so a name that was used before is taken to be the same data source, whatever the JNDI settings, and a fresh pool bound to it has its schema updated, keeping any rows it has, rather than generated as configured. A JNDI name not used before is also recognized when the default JNDI lookup finds a pool already in use under it. When only the application&#8217;s JNDI service can resolve the name, though, a name not used before is taken to be a new data source, even when it resolves to a pool already in use, and its first <code>SessionFactory</code> generates the schema as configured, which with <code>create</code> deletes that pool&#8217;s rows. With a JNDI service of your own, keep the JNDI name the same across restarts, or set <code>update</code> for the <code>dev</code> environment.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The same applies to <code>jakarta.persistence.schema-generation.database.action</code>, which takes precedence over <code>hibernate.hbm2ddl.auto</code>, to the action of a single schema contributor, such as <code>hibernate.hbm2ddl.auto.orm</code>, and to a <code>create</code> set by a <code>SettingsSupplier</code> bean rather than in the configuration: every <code>create</code> action of the settings Hibernate is given is replaced. Outside development mode nothing changes. To evolve a schema while keeping its data in every environment, use a migration tool such as Flyway or Liquibase.</p>
+</div>
 </div>
 
 <h1 id="jasync"><a class="anchor" href="#jasync"></a>6 Configuring JAsync SQL</h1>

@@ -198,6 +198,10 @@ to successfully configure a data source.</div>
 <dd>
 <div class="block">Configure <a href="https://docs.hibernate.org/orm/current/javadocs/org/hibernate/boot/registry/StandardServiceRegistryBuilder.html" title="class or interface in org.hibernate.boot.registry" class="external-link"><code>StandardServiceRegistryBuilder</code></a>.</div>
 </dd>
+<dt><a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/internal/FinalStandardServiceRegistryBuilderConfigurer.html#configure(io.micronaut.configuration.hibernate.jpa.JpaConfiguration,org.hibernate.boot.registry.StandardServiceRegistryBuilder)" class="member-name-link">configure(JpaConfiguration, StandardServiceRegistryBuilder)</a> - Method in interface io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal.<a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/internal/FinalStandardServiceRegistryBuilderConfigurer.html" title="interface in io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal">FinalStandardServiceRegistryBuilderConfigurer</a></dt>
+<dd>
+<div class="block">Configures the builder, after every <a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/StandardServiceRegistryBuilderConfigurer.html" title="interface in io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures"><code>StandardServiceRegistryBuilderConfigurer</code></a>.</div>
+</dd>
 <dt><a href="io/micronaut/configuration/hibernate/jpa/conf/sessionfactory/configure/SessionFactoryBuilderConfigurer.html#configure(io.micronaut.configuration.hibernate.jpa.JpaConfiguration,org.hibernate.boot.SessionFactoryBuilder)" class="member-name-link">configure(JpaConfiguration, SessionFactoryBuilder)</a> - Method in interface io.micronaut.configuration.hibernate.jpa.conf.sessionfactory.configure.<a href="io/micronaut/configuration/hibernate/jpa/conf/sessionfactory/configure/SessionFactoryBuilderConfigurer.html" title="interface in io.micronaut.configuration.hibernate.jpa.conf.sessionfactory.configure">SessionFactoryBuilderConfigurer</a></dt>
 <dd>
 <div class="block">Configure <a href="https://docs.hibernate.org/orm/current/javadocs/org/hibernate/boot/SessionFactoryBuilder.html" title="class or interface in org.hibernate.boot" class="external-link"><code>SessionFactoryBuilder</code></a>.</div>
@@ -464,6 +468,12 @@ outlive it. Use <a href="io/micronaut/configuration/jdbc/ucp/DatasourceFactory.h
 </dl>
 <h2 class="title" id="I:F">F</h2>
 <dl class="index">
+<dt><a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/internal/FinalStandardServiceRegistryBuilderConfigurer.html" class="type-name-link" title="interface in io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal">FinalStandardServiceRegistryBuilderConfigurer</a> - Interface in <a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/internal/package-summary.html">io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal</a></dt>
+<dd>
+<div class="block">Configures the <a href="https://docs.hibernate.org/orm/current/javadocs/org/hibernate/boot/registry/StandardServiceRegistryBuilder.html" title="class or interface in org.hibernate.boot.registry" class="external-link"><code>StandardServiceRegistryBuilder</code></a> after every <a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/StandardServiceRegistryBuilderConfigurer.html" title="interface in io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures"><code>StandardServiceRegistryBuilderConfigurer</code></a>,
+those of the application included, just before the registry is built, so that it sees the settings as Hibernate
+will.</div>
+</dd>
 <dt><a href="io/micronaut/jdbc/JdbcDatabaseManager.html#findDatabase(java.lang.String)" class="member-name-link">findDatabase(String)</a> - Static method in class io.micronaut.jdbc.<a href="io/micronaut/jdbc/JdbcDatabaseManager.html" title="class in io.micronaut.jdbc">JdbcDatabaseManager</a></dt>
 <dd>
 <div class="block">Searches defined database where the URL prefix matches one of the prefixes defined in a <a href="io/micronaut/jdbc/JdbcDatabaseManager.JdbcDatabase.html" title="class in io.micronaut.jdbc"><code>JdbcDatabaseManager.JdbcDatabase</code></a>.</div>
@@ -958,6 +968,8 @@ more compliant with the other datasource types.</div>
 <div class="block">This package contains a configuration for Hibernate and JPA.</div>
 </dd>
 <dt><a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/package-summary.html">io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures</a> - package io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures</dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/configures/internal/package-summary.html">io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal</a> - package io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal</dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/configuration/hibernate/jpa/conf/serviceregistry/builder/supplier/package-summary.html">io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.supplier</a> - package io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.supplier</dt>
 <dd>&nbsp;</dd>

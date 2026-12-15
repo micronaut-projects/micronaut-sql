@@ -1,5 +1,6 @@
 io.micronaut.configuration.hibernate.jpa
 io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures
+io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.configures.internal
 io.micronaut.configuration.hibernate.jpa.conf.serviceregistry.builder.supplier
 io.micronaut.configuration.hibernate.jpa.conf.sessionfactory.configure
 io.micronaut.configuration.hibernate.jpa.conf.settings
