@@ -1,9 +1,9 @@
 /*
  * Convention for the documentation test suites (test-suite, test-suite-groovy, test-suite-kotlin,
- * test-suite-python). The user guide `snippet::` macros resolve their sources in these projects,
- * so the jdbc examples are compiled and tested in all four languages against an in-memory H2 database.
- * The Hibernate examples are Java/Kotlin/Groovy only, so the JPA dependencies are added by those
- * three projects rather than here.
+ * test-suite-python, test-suite-typescript). The user guide `snippet::` macros resolve their sources in these projects,
+ * so the jdbc examples are compiled and tested in all these languages against an in-memory H2 database.
+ * The Hibernate examples are Java/Kotlin/Groovy only, and one of them TypeScript, so the JPA dependencies
+ * are added by those projects rather than here.
  */
 plugins {
     id 'io.micronaut.build.internal.testing-base'

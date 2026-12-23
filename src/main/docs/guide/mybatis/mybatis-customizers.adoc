@@ -7,6 +7,9 @@ snippet::example.micronaut.CustomConfigurationCustomizer[tags="imports,clazz", p
 
 The `@Named("default")` qualifier applies the customizer to the `default` datasource. The `customize` method is the place for any MyBatis feature that belongs on the `Configuration`, such as type aliases, type handlers, interceptors, or additional mapper registrations. The `@MyBatisMapperScan` annotation registers the mapper interfaces of the `example.micronaut.mappers` package at compile time, see below. Python has no annotation processor, so the Python example uses MyBatis runtime scanning with `configuration.addMappers(...)` instead.
 
+[.lang-typescript]
+NOTE: Declare the mapper interfaces in Java: MyBatis implements them with JDK proxies, which need a Java interface. List them in the `mappers` member of `@MyBatisMapperScan`, as the example does: the TypeScript compiler does not find the mapper interfaces of a package.
+
 ==== Compile-time Mapper Registration
 
 MyBatis normally discovers mapper interfaces by scanning the classpath at runtime (`configuration.addMappers("com.example.mappers")`). Classpath scanning does not work in GraalVM native images. Instead, annotate any class with api:configuration.mybatis.MyBatisMapperScan[] and add the `micronaut-mybatis-processor` to your build:
