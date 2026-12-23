@@ -15,6 +15,11 @@ dependency:micronaut-mybatis-processor[groupId="io.micronaut.sql", scope="annota
 
 NOTE: For Kotlin, add the `micronaut-mybatis-processor` dependency in https://docs.micronaut.io/latest/guide/#kaptOrKsp[kapt or ksp scope], and for Groovy add `micronaut-mybatis-processor` in compileOnly scope.
 
+[.lang-scala]
+--
+NOTE: Add `micronaut-mybatis-processor` in the `compileOnly` scope. The Micronaut compiler plugin runs the processors that it finds on the compile classpath.
+--
+
 The processor generates a api:configuration.mybatis.MyBatisMapperScanRegistration[] for every annotated class. It registers the mapper interfaces found in the given packages (including sub-packages) and any listed in the `mappers` member with the `Configuration` of the datasource named by the `datasource` member (`default` if not set). Registrations are applied after all customizers, so type aliases and type handlers set up by a customizer are available when the mapper interfaces are parsed. The processor also generates the GraalVM metadata for the mappers, see <<mybatis-graalvm, GraalVM native image>>. The annotation does not need to be placed on a bean; the customizer above is just a convenient place.
 
 Only mapper interfaces compiled together with the annotated class are discovered by package. For mapper interfaces from other modules, list them explicitly:

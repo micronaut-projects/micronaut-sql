@@ -17,6 +17,8 @@ micronaut-serde = "3.2.6"
 micronaut-spring = "6.1.0"
 micronaut-test = "5.2.0"
 micronaut-validation = "5.2.1"
+micronaut-scala = "1.0.0-M3"
+scala = "3.9.0"
 
 # Frameworks
 
@@ -179,6 +181,12 @@ managed-checker-qual = { module = "org.checkerframework:checker-qual", version.r
 micronaut-testresources-client = { module = 'io.micronaut.testresources:micronaut-test-resources-client', version.ref = "micronaut-test-resources" }
 
 testcontainers-oracle-free = { module = 'org.testcontainers:testcontainers-oracle-free' }
+
+# Scala
+
+micronaut-inject-scala = { module = "io.micronaut.scala:micronaut-inject-scala_3.9.0", version.ref = "micronaut-scala" }
+micronaut-runtime-scala = { module = "io.micronaut.scala:micronaut-runtime-scala", version.ref = "micronaut-scala" }
+scala3-library = { module = "org.scala-lang:scala3-library_3", version.ref = "scala" }
 
 jackson2-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson2" }
 
