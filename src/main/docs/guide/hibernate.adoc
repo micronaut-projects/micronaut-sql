@@ -11,6 +11,9 @@ $ mn create-app my-app --features hibernate-jpa
 
 Micronaut features built in support for configuring a http://hibernate.org[Hibernate] / JPA `EntityManager` that builds on the <<jdbc, SQL DataSource support>>.
 
+[.lang-typescript]
+NOTE: Write JPA entities in Java, in the same project, and use them from TypeScript. An entity written in TypeScript does not work with Hibernate: Micronaut copies TypeScript data objects when they pass to Java, and Hibernate needs the object it was given. For entities in TypeScript, use Micronaut Data without Hibernate, for example https://micronaut-projects.github.io/micronaut-data/latest/guide/#r2dbc[Micronaut Data R2DBC].
+
 Once you have <<jdbc, configured one or many DataSources>> to use Hibernate, you will need to add the `hibernate-jpa` dependency to your build configuration:
 
 dependency:micronaut-hibernate-jpa[groupId="io.micronaut.sql"]

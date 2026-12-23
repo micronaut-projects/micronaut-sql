@@ -14,7 +14,7 @@ Avoid enabling `jpa.*.entity-scan.classpath=true` for GraalVM native image. Full
 
 If your entities are not compiled by Micronaut, generate introspection metadata for them instead:
 
-snippet::io.micronaut.docs.hibernate.entityscan.Application[tags="imports,clazz", languages="java,kotlin,groovy"]
+snippet::io.micronaut.docs.hibernate.entityscan.Application[tags="imports,clazz", languages="java,kotlin,groovy,typescript"]
 
 <1> Generates introspection metadata for the `@Entity` classes of the given package
 
