@@ -9,4 +9,6 @@ micronaut {
 
 dependencies {
     micronautBoms(platform(mnData.micronaut.data.bom))
+    // the version of the Serde processor that the Micronaut Gradle plugin adds for the tests
+    micronautBoms(platform(mnSerde.micronaut.serde.bom))
 }
