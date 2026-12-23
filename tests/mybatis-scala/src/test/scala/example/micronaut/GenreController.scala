@@ -30,12 +30,14 @@ import io.micronaut.http.annotation.Put
 import jakarta.validation.Valid
 
 import java.net.URI
+import java.util.Optional
+import scala.jdk.OptionConverters.*
 
 @Controller("/genres")
 class GenreController(genreRepository: GenreRepository):
 
   @Get("/{id}")
-  def show(id: Long): Option[Genre] = genreRepository.findById(id)
+  def show(id: Long): Optional[Genre] = genreRepository.findById(id).toJava
 
   @Put
   def update(@Body @Valid command: GenreUpdateCommand): HttpResponse[?] =

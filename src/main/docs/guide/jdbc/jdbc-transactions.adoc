@@ -14,9 +14,9 @@ To use `jakarta.transaction.Transactional`, the Micronaut Data annotation proces
 
 dependency:micronaut-data-processor[groupId="io.micronaut.data", scope="annotationProcessor"]
 
-[.lang-scala]
+[.multi-language-text.lang-scala]
 --
-NOTE: Add `micronaut-data-processor` in the `compileOnly` scope. The Micronaut compiler plugin runs the processors that it finds on the compile classpath.
+NOTE: Add `micronaut-data-processor` in the `compileOnly` scope. The Micronaut compiler plugin runs the processors that it finds on the compile classpath, with their own dependencies. Gradle leaves the runtime dependencies of a processor out of that classpath, so also set the `org.gradle.usage` attribute of the `compileClasspath` configuration to `java-runtime`.
 --
 
 snippet::io.micronaut.docs.jdbc.transactions.BookRepository[tags="imports,clazz", title="Using @Transactional with JDBC"]

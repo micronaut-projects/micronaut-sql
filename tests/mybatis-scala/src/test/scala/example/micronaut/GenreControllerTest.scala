@@ -22,7 +22,9 @@ import io.micronaut.core.`type`.Argument
 import io.micronaut.http.HttpHeaders.LOCATION
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpResponse
+import io.micronaut.http.HttpStatus.BAD_REQUEST
 import io.micronaut.http.HttpStatus.CREATED
+import io.micronaut.http.HttpStatus.NOT_FOUND
 import io.micronaut.http.HttpStatus.NO_CONTENT
 import io.micronaut.http.client.BlockingHttpClient
 import io.micronaut.http.client.HttpClient
@@ -50,11 +52,13 @@ class GenreControllerTest:
 
   @Test
   def supplyAnInvalidOrderTriggersValidationFailure(): Unit =
-    assertThrows(classOf[HttpClientResponseException], () => client.retrieve("/genres/list?order=foo"))
+    val e = assertThrows(classOf[HttpClientResponseException], () => client.retrieve("/genres/list?order=foo"))
+    assertEquals(BAD_REQUEST, e.getStatus)
 
   @Test
   def testFindNonExistingGenreReturns404(): Unit =
-    assertThrows(classOf[HttpClientResponseException], () => show(99))
+    val e = assertThrows(classOf[HttpClientResponseException], () => show(99))
+    assertEquals(NOT_FOUND, e.getStatus)
 
   @Test
   def testGenreCrudOperations(): Unit =
@@ -66,7 +70,8 @@ class GenreControllerTest:
     assertEquals("Micro-services", show(id).name)
 
     assertEquals(2, listGenres(ListingArguments()).size)
-    assertEquals(List("DevOps"), listGenres(ListingArguments(max = 1)).map(_.name))
+    // the query has no order, so either genre can come first
+    assertEquals(1, listGenres(ListingArguments(max = 1)).size)
     assertEquals(
       List("Micro-services"),
       listGenres(ListingArguments(max = 1, order = "desc", sort = "name")).map(_.name)
