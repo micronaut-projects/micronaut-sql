@@ -25,14 +25,15 @@ export class BookRepositoryTest {
         this.bookRepository.createTable();
         const before = this.bookRepository.count();
 
-        let failed = false;
+        let failure = "";
         try {
             this.bookRepository.saveAndFail(new Book("The Stand", 1000));
-        } catch {
-            failed = true;
+        } catch (error) {
+            failure = String(error);
         }
 
-        Assertions.assertTrue(failed);
+        // the failure that saveAndFail throws after its insert
+        Assertions.assertTrue(failure.includes("rolled back"), failure);
         Assertions.assertEquals(before, this.bookRepository.count());
     }
 }

@@ -8,7 +8,7 @@ snippet::example.micronaut.CustomConfigurationCustomizer[tags="imports,clazz", p
 The `@Named("default")` qualifier applies the customizer to the `default` datasource. The `customize` method is the place for any MyBatis feature that belongs on the `Configuration`, such as type aliases, type handlers, interceptors, or additional mapper registrations. The `@MyBatisMapperScan` annotation registers the mapper interfaces of the `example.micronaut.mappers` package at compile time, see below. Python has no annotation processor, so the Python example uses MyBatis runtime scanning with `configuration.addMappers(...)` instead.
 
 [.lang-typescript]
-NOTE: Declare the mapper interfaces in Java: MyBatis implements them with JDK proxies, which need a Java interface. List them in the `mappers` member of `@MyBatisMapperScan`, as the example does: the TypeScript compiler does not find the mapper interfaces of a package.
+NOTE: Declare the mapper interfaces in Java: MyBatis implements them with JDK proxies, which need a Java interface. List them in the `mappers` member of `@MyBatisMapperScan`, as the example does: a package is searched only for interfaces that are compiled together with the annotated class, and Java is compiled apart from TypeScript.
 
 ==== Compile-time Mapper Registration
 
@@ -17,6 +17,9 @@ MyBatis normally discovers mapper interfaces by scanning the classpath at runtim
 dependency:micronaut-mybatis-processor[groupId="io.micronaut.sql", scope="annotationProcessor"]
 
 NOTE: For Kotlin, add the `micronaut-mybatis-processor` dependency in https://docs.micronaut.io/latest/guide/#kaptOrKsp[kapt or ksp scope], and for Groovy add `micronaut-mybatis-processor` in compileOnly scope.
+
+[.lang-typescript]
+NOTE: For TypeScript, put `micronaut-mybatis-processor` on the classpath of the TypeScript compile tool instead, see https://docs.micronaut.io/latest/guide/#tsBuilding[Building an Application]. Without it `@MyBatisMapperScan` registers nothing.
 
 The processor generates a api:configuration.mybatis.MyBatisMapperScanRegistration[] for every annotated class. It registers the mapper interfaces found in the given packages (including sub-packages) and any listed in the `mappers` member with the `Configuration` of the datasource named by the `datasource` member (`default` if not set). Registrations are applied after all customizers, so type aliases and type handlers set up by a customizer are available when the mapper interfaces are parsed. The processor also generates the GraalVM metadata for the mappers, see <<mybatis-graalvm, GraalVM native image>>. The annotation does not need to be placed on a bean; the customizer above is just a convenient place.
 

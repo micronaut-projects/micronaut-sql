@@ -14,6 +14,9 @@ To use `jakarta.transaction.Transactional`, the Micronaut Data annotation proces
 
 dependency:micronaut-data-processor[groupId="io.micronaut.data", scope="annotationProcessor"]
 
+[.lang-typescript]
+NOTE: For TypeScript, put `micronaut-data-processor` on the classpath of the TypeScript compile tool instead, see https://docs.micronaut.io/latest/guide/#tsBuilding[Building an Application]. Without it `jakarta.transaction.Transactional` has no effect.
+
 snippet::io.micronaut.docs.jdbc.transactions.BookRepository[tags="imports,clazz", title="Using @Transactional with JDBC"]
 
 <1> The `DataSource` is injected; it is transaction aware

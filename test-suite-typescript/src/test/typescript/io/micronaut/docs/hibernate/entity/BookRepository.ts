@@ -24,6 +24,6 @@ export class BookRepository {
 
     @Transactional({ readOnly: true })
     findTitle(id: long): string | null {
-        return this.entityManager.find(Book, id)!.getTitle();
+        return this.entityManager.find(Book, id)?.getTitle() ?? null;
     }
 }

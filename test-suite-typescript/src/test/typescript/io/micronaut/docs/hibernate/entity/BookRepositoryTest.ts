@@ -20,4 +20,9 @@ export class BookRepositoryTest {
 
         Assertions.assertEquals("It", this.bookRepository.findTitle(id!));
     }
+
+    @Test
+    testUnknownBookHasNoTitle(): void {
+        Assertions.assertNull(this.bookRepository.findTitle(-1));
+    }
 }
