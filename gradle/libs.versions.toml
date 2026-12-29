@@ -30,7 +30,7 @@ managed-jdbi = "3.56.0"
 
 # JDBC Drivers
 
-managed-ojdbc = "23.26.3.0.0"
+managed-ojdbc = "23.26.4.0.0"
 managed-dms = "23.3.0.23.09"
 managed-ojdbc-providers = "1.1.0"
 managed-postgres-driver = "42.7.15"
@@ -44,7 +44,7 @@ managed-sqlite-jdbc = "3.55.0.0"
 
 managed-hikari = "7.1.0"
 managed-commons-dbcp = "2.14.0"
-managed-tomcat-jdbc = "11.0.29"
+managed-tomcat-jdbc = "11.0.30"
 
 # JPA
 
