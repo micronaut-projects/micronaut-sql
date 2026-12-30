@@ -1,0 +1,31 @@
+plugins {
+    id 'io.micronaut.build.internal.sql-test-suite'
+    id 'io.micronaut.build.internal.typescript'
+}
+
+sourceSets {
+    // compiled without Micronaut's annotation processor, as the classes of another library are: what the
+    // entity scan example of the guide is about
+    external
+}
+
+dependencies {
+    externalCompileOnly projects.micronautHibernateJpa
+    testImplementation sourceSets.external.output
+
+    // the Java classes in src/test/java (Oracle @ContextConfigurer, JPA entity) are processed by javac
+    testAnnotationProcessor mn.micronaut.inject.java
+    // maps jakarta.transaction.Transactional to Micronaut's transactional advice
+    typescriptCompiler mnData.micronaut.data.processor
+
+    testImplementation "io.micronaut:micronaut-context-typescript"
+    // the hibernate examples of the guide
+    testImplementation projects.micronautHibernateJpa
+    testImplementation(mnData.micronaut.data.tx.hibernate) {
+        exclude(group: "org.hibernate.orm")
+    }
+    // the Vert.x Oracle client example of the guide
+    testImplementation projects.micronautVertxOracleClient
+    testImplementation platform(mnTest.boms.testcontainers)
+    testImplementation libs.testcontainers.oracle.free
+}
