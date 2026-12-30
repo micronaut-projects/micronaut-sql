@@ -1,0 +1,19 @@
+plugins {
+    id 'io.micronaut.build.internal.sql-test-suite'
+    id 'io.micronaut.build.internal.sql-scala'
+}
+
+dependencies {
+    // maps jakarta.transaction.Transactional to Micronaut's transactional advice
+    testCompileOnly mnData.micronaut.data.processor
+
+    // the hibernate examples of the guide
+    testImplementation projects.micronautHibernateJpa
+    testImplementation(mnData.micronaut.data.tx.hibernate) {
+        exclude(group: "org.hibernate.orm")
+    }
+    // the Vert.x Oracle client example of the guide
+    testImplementation projects.micronautVertxOracleClient
+    testImplementation platform(mnTest.boms.testcontainers)
+    testImplementation libs.testcontainers.oracle.free
+}
